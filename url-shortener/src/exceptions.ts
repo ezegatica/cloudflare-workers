@@ -43,7 +43,7 @@ export class NotFoundException extends Response {
 export class WrongProtocolException extends Response {
   constructor() {
     super("Only HTTPS connections are allowed", {
-      status: 403,
+      status: 400,
       headers: {
         "Content-Type": "text/plain",
         "Access-Control-Allow-Origin": "*",
