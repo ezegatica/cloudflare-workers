@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    name: CI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Typecheck & test auth-2
+        working-directory: auth-2
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Typecheck & build auth-ui
+        working-directory: auth-ui
+        run: |
+          npm ci
+          npm run typecheck
+          npm run build
