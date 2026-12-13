@@ -2,6 +2,8 @@
 name = "auth-ui"
 main = "worker/index.ts"
 compatibility_date = "2025-05-01"
+workers_dev = false
+preview_urls = false
 
 [observability]
 enabled = true

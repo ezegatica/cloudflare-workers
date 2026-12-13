@@ -104,9 +104,6 @@ export function AccountProfileTab({
 					</p>
 					<p className="text-sm text-gray-500">{user.email}</p>
 					<div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-						<span className="inline-block rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
-							Rol: {user.role}
-						</span>
 						{user.emailVerified ? (
 							<span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
 								<CheckCircle2 className="h-3 w-3" /> Correo verificado

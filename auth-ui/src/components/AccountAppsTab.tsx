@@ -53,28 +53,41 @@ export function AccountAppsTab({ onError }: { onError: (msg: string) => void }) 
 								/>
 								<div>
 									<p className="text-sm font-semibold text-gray-900">{app.title}</p>
-									<div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-										<span
-											className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
-												app.adminOnly
-													? 'bg-amber-100 text-amber-800'
-													: app.whitelistOnly
-														? 'bg-purple-100 text-purple-800'
-														: 'bg-emerald-100 text-emerald-800'
-											}`}
-										>
-											{app.adminOnly ? 'Admin' : app.whitelistOnly ? 'Beta (Whitelist)' : 'Pública'}
-										</span>
-										{hasMultipleEnvs ? (
-											<span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">
-												<Globe className="h-3 w-3" /> {envs.length} ambientes
-											</span>
-										) : envs.length === 1 ? (
-											<span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
-												{envs[0].name}
-											</span>
-										) : null}
-									</div>
+									{(() => {
+										const showAccessBadge = app.adminOnly || app.whitelistOnly;
+										const showSingleNonProdEnv =
+											!hasMultipleEnvs &&
+											envs.length === 1 &&
+											!envs[0].isDefault &&
+											envs[0].name !== 'production';
+										if (!showAccessBadge && !hasMultipleEnvs && !showSingleNonProdEnv) {
+											return null;
+										}
+										return (
+											<div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+												{showAccessBadge && (
+													<span
+														className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
+															app.adminOnly
+																? 'bg-amber-100 text-amber-800'
+																: 'bg-purple-100 text-purple-800'
+														}`}
+													>
+														{app.adminOnly ? 'Admin' : 'Beta (Whitelist)'}
+													</span>
+												)}
+												{hasMultipleEnvs ? (
+													<span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+														<Globe className="h-3 w-3" /> {envs.length} ambientes
+													</span>
+												) : showSingleNonProdEnv ? (
+													<span className="inline-flex rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600">
+														{envs[0].name}
+													</span>
+												) : null}
+											</div>
+										);
+									})()}
 								</div>
 							</div>
 							{hasMultipleEnvs ? (
