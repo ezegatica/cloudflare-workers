@@ -67,13 +67,12 @@ export function AccountAppsTab({ onError }: { onError: (msg: string) => void }) 
 											<div className="mt-0.5 flex flex-wrap items-center gap-1.5">
 												{showAccessBadge && (
 													<span
-														className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${
-															app.adminOnly
+														className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${app.adminOnly
 																? 'bg-amber-100 text-amber-800'
 																: 'bg-purple-100 text-purple-800'
-														}`}
+															}`}
 													>
-														{app.adminOnly ? 'Admin' : 'Beta (Whitelist)'}
+														{app.adminOnly ? 'Admin' : 'Whitelist'}
 													</span>
 												)}
 												{hasMultipleEnvs ? (
