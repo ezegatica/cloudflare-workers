@@ -374,17 +374,9 @@ export function LoginPage() {
 						</div>
 
 						<div>
-							<div className="flex items-center justify-between">
-								<label htmlFor="password" className="block text-sm font-medium text-gray-700">
-									Contraseña
-								</label>
-								<Link
-									to={`/forgot-password${oauthQueryString ? `?${oauthQueryString}` : ''}`}
-									className="text-xs font-medium text-gray-600 hover:text-gray-900"
-								>
-									¿Olvidaste tu contraseña?
-								</Link>
-							</div>
+							<label htmlFor="password" className="block text-sm font-medium text-gray-700">
+								Contraseña
+							</label>
 							<input
 								id="password"
 								type="password"
@@ -394,6 +386,14 @@ export function LoginPage() {
 								onChange={(e) => setPassword(e.target.value)}
 								className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-gray-900 focus:ring-gray-900 sm:text-sm"
 							/>
+							<div className="mt-1.5 flex justify-end">
+								<Link
+									to={`/forgot-password${oauthQueryString ? `?${oauthQueryString}` : ''}`}
+									className="text-xs font-medium text-gray-600 hover:text-gray-900"
+								>
+									¿Olvidaste tu contraseña?
+								</Link>
+							</div>
 						</div>
 
 						<button
