@@ -1,0 +1,34 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "patentes"
+main = "src/index.ts"
+compatibility_date = "2026-12-13"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "saul.eze.net.ar", custom_domain = true }
+]
+
+[dev]
+port = 8789
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[vars]
+SSO_APP_NAME = "patentes"
+
+[[services]]
+binding = "AUTH"
+service = "auth-2"
+
+[[d1_databases]]
+binding = "PATENTES_DB"
+database_name = "patentes-db"
+database_id = "489285d6-e7b0-4adc-86d7-52d7aa7f47ba"
+migrations_table = "d1_migrations"
+migrations_dir = "migrations"

@@ -22,7 +22,8 @@ run_worker_first = [
   "/validate",
   "/auth/*",
   "/public-key",
-  "/cert.pem"
+  "/cert.pem",
+  "/widget.js"
 ]
 
 [[services]]

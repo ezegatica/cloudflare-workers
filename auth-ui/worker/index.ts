@@ -19,6 +19,22 @@ export default {
 			return env.AUTH.fetch(request);
 		}
 
+		if (url.pathname === '/widget.js') {
+			const assetResponse = await env.ASSETS.fetch(request);
+			const headers = new Headers(assetResponse.headers);
+			headers.set('Access-Control-Allow-Origin', '*');
+			headers.set('Access-Control-Allow-Methods', 'GET, OPTIONS');
+			headers.set('Cache-Control', 'public, max-age=300');
+			if (!headers.has('Content-Type')) {
+				headers.set('Content-Type', 'application/javascript; charset=utf-8');
+			}
+			return new Response(assetResponse.body, {
+				status: assetResponse.status,
+				statusText: assetResponse.statusText,
+				headers,
+			});
+		}
+
 		return env.ASSETS.fetch(request);
 	},
 };
