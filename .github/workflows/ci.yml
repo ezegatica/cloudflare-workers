@@ -20,6 +20,7 @@ jobs:
         run: |
           npm ci
           npm run typecheck
+          node -e 'const fs = require("fs"), { generateKeyPairSync } = require("crypto"); const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, publicKeyEncoding: { type: "spki", format: "pem" }, privateKeyEncoding: { type: "pkcs8", format: "pem" } }); fs.writeFileSync(".dev.vars", "PUBLIC_KEY=\"" + publicKey.replace(/\n/g, "\\n") + "\"\nPRIVATE_KEY_SECRET=\"" + privateKey.replace(/\n/g, "\\n") + "\"\nADMIN_API_KEY=test-admin-key\nRESEND_API_KEY=re_test_dummy\n");'
           npm test
       - name: Typecheck & build auth-ui
         working-directory: auth-ui
