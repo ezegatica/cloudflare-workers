@@ -125,6 +125,8 @@ export interface TokenRow {
 	revoked: number;
 	type: string;
 	user_agent: string | null;
+	app_id: string | null;
+	parent_jti: string | null;
 	created_at: number;
 }
 
@@ -135,6 +137,7 @@ export interface AuthCodeRow {
 	redirect_uri: string;
 	code_challenge: string | null;
 	code_challenge_method: string | null;
+	sso_jti: string | null;
 	expires_at: number;
 }
 

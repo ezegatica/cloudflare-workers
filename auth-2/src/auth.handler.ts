@@ -135,6 +135,7 @@ async function completeLoginResponse(params: {
 			state: params.state,
 			codeChallenge: params.codeChallenge,
 			codeChallengeMethod: params.codeChallengeMethod,
+			ssoJti: session.jti,
 		});
 	}
 
@@ -236,6 +237,7 @@ export async function handleAuthRoute(
 				state,
 				codeChallenge,
 				codeChallengeMethod,
+				ssoJti: auth.jti,
 			});
 			return jsonResponse(
 				{
@@ -856,6 +858,7 @@ export async function handleAuthRoute(
 				state: parsedState.state,
 				codeChallenge: parsedState.codeChallenge,
 				codeChallengeMethod: parsedState.codeChallengeMethod,
+				ssoJti: session.jti,
 			});
 		}
 
@@ -1072,7 +1075,8 @@ export async function handleAuthRoute(
 				env,
 				user,
 				'refresh',
-				request.headers.get('User-Agent')
+				request.headers.get('User-Agent'),
+				{ appId: row.app_id, parentJti: row.sso_jti }
 			);
 			const accessToken = await signAccessToken(env, publicUser, refresh.jti, '15m');
 
@@ -1099,15 +1103,32 @@ export async function handleAuthRoute(
 
 			const [tokRow, storedHash] = await Promise.all([
 				env.USERS_DB.prepare(
-					'SELECT jti, user_id, expires_at, revoked FROM tokens WHERE jti = ?'
+					'SELECT jti, user_id, expires_at, revoked, app_id, parent_jti FROM tokens WHERE jti = ?'
 				)
 					.bind(jti)
-					.first<{ jti: string; user_id: string; expires_at: number; revoked: number }>(),
+					.first<{
+						jti: string;
+						user_id: string;
+						expires_at: number;
+						revoked: number;
+						app_id: string | null;
+						parent_jti: string | null;
+					}>(),
 				env.USERS_KV.get(`rt_hash:${jti}`),
 			]);
 
 			if (!tokRow || tokRow.revoked === 1 || tokRow.expires_at < now || !storedHash) {
 				return errorResponse('Refresh token expired or revoked', 401, request);
+			}
+			if (tokRow.parent_jti) {
+				const parent = await env.USERS_DB.prepare(
+					'SELECT revoked, expires_at FROM tokens WHERE jti = ?'
+				)
+					.bind(tokRow.parent_jti)
+					.first<{ revoked: number; expires_at: number }>();
+				if (!parent || parent.revoked === 1 || parent.expires_at < now) {
+					return errorResponse('Parent SSO session revoked', 401, request);
+				}
 			}
 
 			const candidateHash = await sha256Hex(secret);
@@ -1156,7 +1177,8 @@ export async function handleAuthRoute(
 				env,
 				user,
 				'refresh',
-				request.headers.get('User-Agent')
+				request.headers.get('User-Agent'),
+				{ appId: tokRow.app_id, parentJti: tokRow.parent_jti }
 			);
 			const accessToken = await signAccessToken(env, publicUser, nextRefresh.jti, '15m');
 
@@ -1195,8 +1217,8 @@ export async function handleAuthRoute(
 		if (cookieToken) {
 			const res = await verifySessionJwt(env, cookieToken);
 			if (res.jti) {
-				await env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ?')
-					.bind(res.jti)
+				await env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ? OR parent_jti = ?')
+					.bind(res.jti, res.jti)
 					.run();
 			}
 		}

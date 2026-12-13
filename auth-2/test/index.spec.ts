@@ -8,6 +8,7 @@ import migration0003 from '../migrations/0003_whitelist_and_apps.sql?raw';
 import migration0004 from '../migrations/0004_app_environments_and_user_status.sql?raw';
 import migration0005 from '../migrations/0005_user_groups_and_env_whitelist.sql?raw';
 import migration0006 from '../migrations/0006_login_url_and_api_keys.sql?raw';
+import migration0007 from '../migrations/0007_token_app_and_parent.sql?raw';
 
 async function runSqlStatements(sql: string) {
 	const cleaned = sql
@@ -81,6 +82,7 @@ describe('auth-2 SSO Worker', () => {
 		await runSqlStatements(migration0004);
 		await runSqlStatements(migration0005);
 		await runSqlStatements(migration0006);
+		await runSqlStatements(migration0007);
 	});
 
 	afterAll(() => {
@@ -920,5 +922,74 @@ describe('auth-2 SSO Worker', () => {
 		expect(setCookie).toContain('sso_session=;');
 		expect(setCookie).toContain('access_token=;');
 		expect(setCookie).toContain('refresh_token=;');
+	});
+
+	it('links app tokens to parent sso_session with appId and cascade-revokes children', async () => {
+		const bcrypt = await import('bcryptjs');
+		const passHash = await bcrypt.default.hash('UserPass1234', 4);
+		const userId = crypto.randomUUID();
+		await env.USERS_DB.prepare(
+			"INSERT INTO users (id, email, password, role, email_verified) VALUES (?, ?, ?, 'admin', 1)"
+		)
+			.bind(userId, 'parent-child@example.com', passHash)
+			.run();
+
+		// 1. Login creates sso_session + auth_code linked to sso_jti
+		const loginRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'User-Agent': 'TestBrowser/1.0' },
+			body: JSON.stringify({
+				email: 'parent-child@example.com',
+				password: 'UserPass1234',
+				app: 'dashboard',
+			}),
+		});
+		expect(loginRes.status).toBe(200);
+		const ssoCookie = loginRes.headers.get('Set-Cookie')!.split(';')[0];
+		const code = new URL(((await loginRes.json()) as { redirect: string }).redirect).searchParams.get('code')!;
+
+		// 2. Exchange code for app token
+		const tokRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/token', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json', 'User-Agent': 'node' },
+			body: JSON.stringify({ grant_type: 'authorization_code', code }),
+		});
+		expect(tokRes.status).toBe(200);
+		const { access_token: appAccessToken } = (await tokRes.json()) as { access_token: string };
+
+		// 3. /api/account/sessions shows sso_session parent + child dashboard token
+		const sessionsRes = await SELF.fetch('https://sso.eze.net.ar/api/account/sessions', {
+			headers: { Cookie: ssoCookie },
+		});
+		expect(sessionsRes.status).toBe(200);
+		const sessions = (await sessionsRes.json()) as Array<{
+			jti: string;
+			type: string;
+			appId?: string | null;
+			appTitle?: string | null;
+			parentJti?: string | null;
+			isCurrent: boolean;
+		}>;
+		const parentSession = sessions.find((s) => s.type === 'sso_session' && s.isCurrent);
+		const childToken = sessions.find((s) => s.type === 'refresh' && s.appId === 'dashboard');
+		expect(parentSession).toBeDefined();
+		expect(childToken).toBeDefined();
+		expect(childToken?.parentJti).toBe(parentSession?.jti);
+		expect(childToken?.appTitle).toBeTruthy();
+
+		// 4. Revoking the parent sso_session cascade-revokes the child app token
+		const delParent = await SELF.fetch(
+			`https://sso.eze.net.ar/api/account/sessions/${parentSession!.jti}`,
+			{ method: 'DELETE', headers: { Cookie: ssoCookie } }
+		);
+		expect(delParent.status).toBe(200);
+
+		const validateChild = await SELF.fetch('https://sso.eze.net.ar/validate?app=dashboard', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ token: appAccessToken }),
+		});
+		expect(validateChild.status).toBe(200);
+		expect(((await validateChild.json()) as { valid: boolean }).valid).toBe(false);
 	});
 });

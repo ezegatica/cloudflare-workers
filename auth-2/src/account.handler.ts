@@ -365,16 +365,23 @@ export async function handleAccountRoute(
 	if (subPath === '/sessions' && request.method === 'GET') {
 		const now = Math.floor(Date.now() / 1000);
 		const { results } = await env.USERS_DB.prepare(
-			'SELECT jti, type, user_agent, created_at, expires_at FROM tokens WHERE user_id = ? AND revoked = 0 AND expires_at > ? ORDER BY created_at DESC'
+			`SELECT t.jti, t.type, t.user_agent, t.app_id, t.parent_jti, t.created_at, t.expires_at, a.title AS app_title
+			 FROM tokens t
+			 LEFT JOIN apps a ON a.id = t.app_id
+			 WHERE t.user_id = ? AND t.revoked = 0 AND t.expires_at > ?
+			 ORDER BY t.created_at DESC`
 		)
 			.bind(user.id, now)
-			.all<TokenRow>();
+			.all<TokenRow & { app_title: string | null }>();
 
 		return jsonResponse(
 			(results || []).map((t) => ({
 				jti: t.jti,
 				type: t.type,
 				userAgent: t.user_agent,
+				appId: t.app_id,
+				appTitle: t.app_title,
+				parentJti: t.parent_jti,
 				createdAt: t.created_at,
 				expiresAt: t.expires_at,
 				isCurrent: currentJti === t.jti,
@@ -396,8 +403,10 @@ export async function handleAccountRoute(
 	const sessionDelMatch = /^\/sessions\/([^/]+)\/?$/.exec(subPath);
 	if (sessionDelMatch && request.method === 'DELETE') {
 		const targetJti = decodeURIComponent(sessionDelMatch[1]);
-		await env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ? AND user_id = ?')
-			.bind(targetJti, user.id)
+		await env.USERS_DB.prepare(
+			'UPDATE tokens SET revoked = 1 WHERE (jti = ? OR parent_jti = ?) AND user_id = ?'
+		)
+			.bind(targetJti, targetJti, user.id)
 			.run();
 		return jsonResponse({ revoked: true, jti: targetJti }, 200, request);
 	}

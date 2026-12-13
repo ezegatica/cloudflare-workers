@@ -216,7 +216,8 @@ export async function createSessionToken(
 	env: Env,
 	user: UserRow,
 	type: 'sso_session' | 'refresh',
-	userAgent?: string | null
+	userAgent?: string | null,
+	meta?: { appId?: string | null; parentJti?: string | null }
 ): Promise<{ token: string; jti: string; expiresAt: number }> {
 	const jti = crypto.randomUUID();
 	const now = Math.floor(Date.now() / 1000);
@@ -224,9 +225,18 @@ export async function createSessionToken(
 	const publicUser = await toPublicUser(user);
 
 	await env.USERS_DB.prepare(
-		'INSERT INTO tokens (jti, user_id, expires_at, revoked, type, user_agent, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)'
+		'INSERT INTO tokens (jti, user_id, expires_at, revoked, type, user_agent, app_id, parent_jti, created_at) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?)'
 	)
-		.bind(jti, user.id, expiresAt, type, userAgent || null, now)
+		.bind(
+			jti,
+			user.id,
+			expiresAt,
+			type,
+			userAgent || null,
+			meta?.appId || null,
+			meta?.parentJti || null,
+			now
+		)
 		.run();
 
 	if (type === 'sso_session') {
@@ -251,13 +261,14 @@ export async function createAuthCodeRedirect(params: {
 	state?: string | null;
 	codeChallenge?: string | null;
 	codeChallengeMethod?: string | null;
+	ssoJti?: string | null;
 }): Promise<string> {
 	const code = randomToken(32);
 	const codeHash = await sha256Hex(code);
 	const expiresAt = Math.floor(Date.now() / 1000) + AUTH_CODE_TTL_SECONDS;
 
 	await params.env.USERS_DB.prepare(
-		'INSERT INTO auth_codes (code_hash, user_id, app_id, redirect_uri, code_challenge, code_challenge_method, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+		'INSERT INTO auth_codes (code_hash, user_id, app_id, redirect_uri, code_challenge, code_challenge_method, sso_jti, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
 	)
 		.bind(
 			codeHash,
@@ -266,6 +277,7 @@ export async function createAuthCodeRedirect(params: {
 			params.redirectUri,
 			params.codeChallenge || null,
 			params.codeChallengeMethod || null,
+			params.ssoJti || null,
 			expiresAt
 		)
 		.run();
@@ -290,12 +302,22 @@ export async function verifySessionJwt(
 
 	if (options.checkRevocation && jti) {
 		const row = await env.USERS_DB.prepare(
-			'SELECT revoked, expires_at FROM tokens WHERE jti = ?'
+			'SELECT revoked, expires_at, parent_jti FROM tokens WHERE jti = ?'
 		)
 			.bind(jti)
-			.first<{ revoked: number; expires_at: number }>();
+			.first<{ revoked: number; expires_at: number; parent_jti: string | null }>();
 		if (!row || row.revoked === 1 || row.expires_at < now) {
 			return { valid: false };
+		}
+		if (row.parent_jti) {
+			const parent = await env.USERS_DB.prepare(
+				'SELECT revoked, expires_at FROM tokens WHERE jti = ?'
+			)
+				.bind(row.parent_jti)
+				.first<{ revoked: number; expires_at: number }>();
+			if (!parent || parent.revoked === 1 || parent.expires_at < now) {
+				return { valid: false };
+			}
 		}
 	}
 

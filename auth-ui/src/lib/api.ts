@@ -54,6 +54,9 @@ export interface SessionItem {
 	jti: string;
 	type: string;
 	userAgent: string | null;
+	appId?: string | null;
+	appTitle?: string | null;
+	parentJti?: string | null;
 	createdAt: number;
 	expiresAt: number;
 	isCurrent: boolean;
