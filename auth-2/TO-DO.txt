@@ -1,0 +1,8 @@
+Cómo probarlo ahora en local
+Levantá los 3 servicios en terminales separadas (todos con Node 26.15.0):
+d:\Git\cloudflare-workers\auth-2 → npm run dev (http://localhost:8787)
+d:\Git\cloudflare-workers\auth-ui → npm run dev (http://localhost:5173)
+d:\Git\dashboard → npm run dev (http://localhost:3000)
+Entrá a http://localhost:3000/dashboard para probar el flujo PKCE completo, el nuevo /dashboard/apps (con vista previa en vivo de colores/títulos), /dashboard/users y el Centro de Cuentas (http://localhost:5173/account con avatar Emoji / Gravatar / Google, Passkeys y 2FA).
+
+Cuando quieras pasar esto a producción (aplicar 0002_sso_complete.sql en D1 remoto, cargar los secrets reales en auth-2, desplegar auth-2 + auth-ui + url-shortener y publicar @gati/auth en npm), avisame y lo hacemos juntos siguiendo el checklist de ARCHITECTURE.md.
