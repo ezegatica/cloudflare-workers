@@ -6,3 +6,979 @@ button,
 [role="button"] {
   cursor: pointer;
 }
+
+@keyframes bg-rotate-center {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@keyframes bg-rotate-center-reverse {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(-360deg);
+  }
+}
+
+@keyframes bg-spot-glide {
+  0%,
+  100% {
+    transform: translate3d(-24vw, -18vh, 0);
+  }
+  33% {
+    transform: translate3d(24vw, -12vh, 0);
+  }
+  66% {
+    transform: translate3d(4vw, 22vh, 0);
+  }
+}
+
+@keyframes bg-aurora-drift {
+  0% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(6%, 5%, 0) scale(1.1);
+  }
+}
+
+@keyframes bg-beam-h {
+  0% {
+    transform: translate3d(-30%, 0, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(130vw, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-beam-v {
+  0% {
+    transform: translate3d(0, -30%, 0);
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 130vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-synth-scroll {
+  0% {
+    transform: rotateX(64deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: rotateX(64deg) translate3d(0, 56px, 0);
+  }
+}
+
+@keyframes bg-orb-float-1 {
+  0%,
+  100% {
+    transform: translate3d(-6%, -4%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) scale(1.12);
+  }
+}
+
+@keyframes bg-orb-float-2 {
+  0%,
+  100% {
+    transform: translate3d(5%, 5%, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-8%, -6%, 0) scale(0.94);
+  }
+}
+
+@keyframes bg-orb-float-3 {
+  0%,
+  100% {
+    transform: translate3d(-4%, 6%, 0) scale(0.96);
+  }
+  50% {
+    transform: translate3d(6%, -7%, 0) scale(1.08);
+  }
+}
+
+@keyframes bg-radar-pulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.25);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-twinkle {
+  0% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0.75;
+  }
+}
+
+@keyframes bg-meteor-glide {
+  0% {
+    transform: rotate(-32deg) translate3d(-25vw, 0, 0);
+    opacity: 0;
+  }
+  12%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-32deg) translate3d(135vw, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-ray-sway {
+  0% {
+    transform: skewX(-22deg) translate3d(-4%, 0, 0) scaleX(0.92);
+    opacity: 0.35;
+  }
+  100% {
+    transform: skewX(-22deg) translate3d(5%, 0, 0) scaleX(1.08);
+    opacity: 0.72;
+  }
+}
+
+@keyframes bg-warp-zoom {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  25%,
+  75% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-eclipse-breathe {
+  0% {
+    transform: translate(-50%, -50%) scale(0.95);
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1.08);
+    opacity: 0.9;
+  }
+}
+
+@keyframes bg-silk-sway-a {
+  0% {
+    transform: rotate(-8deg) translate3d(-5%, -3%, 0) scale(1);
+  }
+  100% {
+    transform: rotate(-4deg) translate3d(6%, 4%, 0) scale(1.08);
+  }
+}
+
+@keyframes bg-silk-sway-b {
+  0% {
+    transform: rotate(7deg) translate3d(5%, 3%, 0) scale(1.04);
+  }
+  100% {
+    transform: rotate(2deg) translate3d(-6%, -4%, 0) scale(0.96);
+  }
+}
+
+@keyframes bg-rain-fall {
+  0% {
+    transform: translate3d(0, -25vh, 0);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 120vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-topo-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(240px, -240px, 0);
+  }
+}
+
+@keyframes bg-bokeh-rise {
+  0% {
+    transform: translate3d(0, 115vh, 0) scale(0.9);
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(24px, 45vh, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(-18px, -25vh, 0) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-diamond-sweep-1 {
+  0% {
+    transform: rotate(45deg) translate3d(-30vw, 0, 0);
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(45deg) translate3d(130vw, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes bg-diamond-sweep-2 {
+  0% {
+    transform: rotate(-45deg) translate3d(-30vw, 0, 0);
+    opacity: 0;
+  }
+  20%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotate(-45deg) translate3d(130vw, 0, 0);
+    opacity: 0;
+  }
+}
+
+.bg-scene-root {
+  contain: strict;
+  --bg-tint-light: color-mix(in oklch, var(--app-bg), white 30%);
+  --bg-tint-bright: color-mix(in oklch, var(--app-bg), white 50%);
+  --bg-tint-deep: color-mix(in oklch, var(--app-bg), black 45%);
+}
+
+.bg-vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 85% 85% at 50% 45%,
+    transparent 35%,
+    color-mix(in oklch, var(--app-bg), black 48%) 100%
+  );
+}
+
+/* Shared GPU-composited orbiting spotlight glow (zero mask repaints) */
+.bg-spot-glow {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 680px;
+  height: 680px;
+  margin-top: -340px;
+  margin-left: -340px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0.14) 0%,
+    var(--bg-tint-bright) 28%,
+    transparent 68%
+  );
+  opacity: 0.45;
+  animation: bg-spot-glide 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* 1. Aurora Conic */
+.bg-aurora-swirl {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 140vmax;
+  height: 140vmax;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg,
+    var(--bg-tint-light) 45deg,
+    transparent 95deg,
+    var(--bg-tint-bright) 155deg,
+    transparent 215deg,
+    var(--bg-tint-deep) 280deg,
+    transparent 360deg
+  );
+  mask-image: radial-gradient(circle, black 12%, rgba(0, 0, 0, 0.5) 45%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, black 12%, rgba(0, 0, 0, 0.5) 45%, transparent 72%);
+  opacity: 0.62;
+  animation: bg-rotate-center 24s linear infinite;
+  will-change: transform;
+}
+
+.bg-aurora-ribbon {
+  position: absolute;
+  inset: -20%;
+  background: radial-gradient(
+    ellipse 55% 38% at 50% 28%,
+    var(--bg-tint-bright) 0%,
+    rgba(255, 255, 255, 0.08) 32%,
+    transparent 70%
+  );
+  opacity: 0.42;
+  animation: bg-aurora-drift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+/* 2. Spotlight Grid */
+.bg-grid-base {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.075) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.075) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 25%, transparent 90%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 25%, transparent 90%);
+}
+
+.bg-grid-beam-h {
+  position: absolute;
+  top: 22%;
+  left: 0;
+  width: 220px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+  animation: bg-beam-h 9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.bg-grid-beam-v {
+  position: absolute;
+  top: 0;
+  left: 68%;
+  width: 1px;
+  height: 220px;
+  background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.3);
+  animation: bg-beam-v 13s ease-in-out -4s infinite;
+  will-change: transform, opacity;
+}
+
+/* 3. Perspective Synth */
+.bg-synth-horizon {
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 18%;
+  height: 280px;
+  background: radial-gradient(
+    ellipse 52% 48% at 50% 50%,
+    var(--bg-tint-bright) 0%,
+    rgba(255, 255, 255, 0.06) 35%,
+    transparent 72%
+  );
+  opacity: 0.58;
+}
+
+.bg-synth-plane-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 65%;
+  perspective: 520px;
+  overflow: hidden;
+  mask-image: linear-gradient(to bottom, transparent 0%, black 38%, black 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 38%, black 100%);
+}
+
+.bg-synth-plane {
+  position: absolute;
+  inset: -40% -50% -20%;
+  transform-origin: center top;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 56px 56px;
+  animation: bg-synth-scroll 3.5s linear infinite;
+  will-change: transform;
+}
+
+/* 4. Floating Orbs */
+.bg-orb-1,
+.bg-orb-2,
+.bg-orb-3 {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+}
+
+.bg-orb-1 {
+  width: 56vmax;
+  height: 56vmax;
+  top: -14%;
+  left: -10%;
+  background: radial-gradient(
+    circle,
+    var(--bg-tint-bright) 0%,
+    rgba(255, 255, 255, 0.05) 35%,
+    transparent 70%
+  );
+  opacity: 0.5;
+  animation: bg-orb-float-1 16s ease-in-out infinite;
+}
+
+.bg-orb-2 {
+  width: 50vmax;
+  height: 50vmax;
+  bottom: -16%;
+  right: -10%;
+  background: radial-gradient(
+    circle,
+    var(--bg-tint-light) 0%,
+    rgba(255, 255, 255, 0.04) 38%,
+    transparent 70%
+  );
+  opacity: 0.55;
+  animation: bg-orb-float-2 21s ease-in-out infinite;
+}
+
+.bg-orb-3 {
+  width: 44vmax;
+  height: 44vmax;
+  top: 26%;
+  right: 16%;
+  background: radial-gradient(
+    circle,
+    var(--bg-tint-deep) 0%,
+    transparent 72%
+  );
+  opacity: 0.6;
+  animation: bg-orb-float-3 27s ease-in-out infinite;
+}
+
+.bg-orb-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.09) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 85%);
+  -webkit-mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 85%);
+}
+
+/* 5. Radar Ripples */
+.bg-radar-sweep {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 120vmax;
+  height: 120vmax;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0.14) 0deg,
+    rgba(255, 255, 255, 0.05) 28deg,
+    transparent 60deg,
+    transparent 360deg
+  );
+  mask-image: radial-gradient(circle, black 10%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, black 10%, transparent 72%);
+  animation: bg-rotate-center 14s linear infinite;
+  will-change: transform;
+}
+
+.bg-radar-ring {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 46vmax;
+  height: 46vmax;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 0 24px rgba(255, 255, 255, 0.06);
+  animation: bg-radar-pulse 12s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.bg-radar-ring-1 {
+  animation-delay: 0s;
+}
+.bg-radar-ring-2 {
+  animation-delay: -3s;
+}
+.bg-radar-ring-3 {
+  animation-delay: -6s;
+}
+.bg-radar-ring-4 {
+  animation-delay: -9s;
+}
+
+/* 6. Meteor Beams */
+.bg-star-dots {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.22) 1px, transparent 1px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.14) 1.5px, transparent 1.5px);
+  background-size: 64px 64px, 110px 110px;
+  background-position: 0 0, 28px 42px;
+  mask-image: radial-gradient(ellipse 90% 85% at 50% 45%, black 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 85% at 50% 45%, black 35%, transparent 100%);
+  animation: bg-twinkle 6s ease-in-out infinite alternate;
+  will-change: opacity;
+}
+
+.bg-meteor {
+  position: absolute;
+  left: 0;
+  width: 180px;
+  height: 1.5px;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+  animation: bg-meteor-glide 8s linear infinite;
+  will-change: transform, opacity;
+}
+
+.bg-meteor-1 {
+  top: 14%;
+  animation-duration: 7.5s;
+  animation-delay: -1s;
+}
+.bg-meteor-2 {
+  top: 32%;
+  animation-duration: 9.5s;
+  animation-delay: -4.2s;
+}
+.bg-meteor-3 {
+  top: 52%;
+  animation-duration: 8.2s;
+  animation-delay: -6.5s;
+}
+.bg-meteor-4 {
+  top: 68%;
+  animation-duration: 11s;
+  animation-delay: -2.8s;
+}
+.bg-meteor-5 {
+  top: 84%;
+  animation-duration: 9s;
+  animation-delay: -5.4s;
+}
+
+/* 7. Prism Rays */
+.bg-ray {
+  position: absolute;
+  top: -25%;
+  bottom: -25%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--bg-tint-bright) 35%,
+    rgba(255, 255, 255, 0.14) 50%,
+    var(--bg-tint-bright) 65%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(180deg, black 10%, rgba(0, 0, 0, 0.5) 55%, transparent 92%);
+  -webkit-mask-image: linear-gradient(180deg, black 10%, rgba(0, 0, 0, 0.5) 55%, transparent 92%);
+  animation: bg-ray-sway 14s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.bg-ray-1 {
+  left: 8%;
+  width: 16vw;
+  animation-duration: 12s;
+  animation-delay: -2s;
+}
+.bg-ray-2 {
+  left: 28%;
+  width: 20vw;
+  animation-duration: 16s;
+  animation-delay: -6s;
+}
+.bg-ray-3 {
+  left: 54%;
+  width: 14vw;
+  animation-duration: 19s;
+  animation-delay: -9s;
+}
+.bg-ray-4 {
+  left: 74%;
+  width: 18vw;
+  animation-duration: 21s;
+  animation-delay: -4s;
+}
+
+/* 8. Warp Stars */
+.bg-warp-layer {
+  position: absolute;
+  inset: -15%;
+  background-image:
+    radial-gradient(circle, rgba(255, 255, 255, 0.45) 1.2px, transparent 1.2px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.24) 1.8px, transparent 1.8px),
+    radial-gradient(circle, var(--bg-tint-bright) 1px, transparent 1px);
+  background-size: 90px 90px, 140px 140px, 190px 190px;
+  background-position: 0 0, 35px 52px, 70px 24px;
+  mask-image: radial-gradient(circle at 50% 48%, transparent 8%, black 42%, transparent 92%);
+  -webkit-mask-image: radial-gradient(circle at 50% 48%, transparent 8%, black 42%, transparent 92%);
+  animation: bg-warp-zoom 9s linear infinite;
+  will-change: transform, opacity;
+}
+
+.bg-warp-1 {
+  animation-delay: 0s;
+}
+.bg-warp-2 {
+  animation-delay: -3s;
+  transform-origin: 48% 52%;
+}
+.bg-warp-3 {
+  animation-delay: -6s;
+  transform-origin: 52% 46%;
+}
+
+/* 9. Honeycomb Shimmer */
+.bg-hex-base {
+  position: absolute;
+  inset: 0;
+  background-size: 56px 97px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 0L56 16.17V48.5L28 64.67L0 48.5V16.17L28 0ZM28 48.5L56 64.67V97H0V64.67L28 48.5Z' fill='none' stroke='rgba(255,255,255,0.1)' stroke-width='1'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(ellipse 88% 82% at 50% 45%, black 30%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 50% 45%, black 30%, transparent 92%);
+}
+
+/* 10. Eclipse Halo */
+.bg-eclipse-corona {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 76vmax;
+  height: 76vmax;
+  border-radius: 9999px;
+  background: conic-gradient(
+    from 0deg at 50% 50%,
+    var(--bg-tint-bright) 0deg,
+    transparent 75deg,
+    var(--bg-tint-light) 170deg,
+    transparent 255deg,
+    var(--bg-tint-bright) 360deg
+  );
+  mask-image: radial-gradient(circle, black 22%, rgba(0, 0, 0, 0.45) 48%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, black 22%, rgba(0, 0, 0, 0.45) 48%, transparent 72%);
+  opacity: 0.52;
+  animation: bg-rotate-center 20s linear infinite;
+  will-change: transform;
+}
+
+.bg-eclipse-ring {
+  position: absolute;
+  top: 44%;
+  left: 50%;
+  width: 44vmax;
+  height: 44vmax;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.26);
+  box-shadow:
+    0 0 48px var(--bg-tint-bright),
+    inset 0 0 48px var(--bg-tint-light);
+  animation: bg-eclipse-breathe 8s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+/* 11. Silk Waves */
+.bg-silk {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  height: 48vh;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.bg-silk-1 {
+  top: 4%;
+  background: radial-gradient(
+    ellipse 65% 45% at 50% 50%,
+    var(--bg-tint-bright) 0%,
+    rgba(255, 255, 255, 0.08) 35%,
+    transparent 72%
+  );
+  opacity: 0.48;
+  animation: bg-silk-sway-a 14s ease-in-out infinite alternate;
+}
+
+.bg-silk-2 {
+  top: 28%;
+  background: radial-gradient(
+    ellipse 72% 42% at 50% 50%,
+    var(--bg-tint-light) 0%,
+    rgba(255, 255, 255, 0.1) 38%,
+    transparent 74%
+  );
+  opacity: 0.5;
+  animation: bg-silk-sway-b 19s ease-in-out infinite alternate;
+}
+
+.bg-silk-3 {
+  bottom: 2%;
+  background: radial-gradient(
+    ellipse 62% 48% at 50% 50%,
+    var(--bg-tint-deep) 0%,
+    transparent 74%
+  );
+  opacity: 0.65;
+  animation: bg-silk-sway-a 24s ease-in-out -6s infinite alternate;
+}
+
+/* 12. Matrix Rain */
+.bg-rain-grid {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 36px 100%;
+  mask-image: radial-gradient(ellipse 90% 85% at 50% 45%, black 35%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 85% at 50% 45%, black 35%, transparent 100%);
+}
+
+.bg-rain-drop {
+  position: absolute;
+  top: 0;
+  width: 1.5px;
+  border-radius: 9999px;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.25) 60%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.35);
+  animation: bg-rain-fall 7s linear infinite;
+  will-change: transform, opacity;
+}
+
+.bg-rain-drop-1 {
+  left: 10%;
+  height: 160px;
+  animation-duration: 6.2s;
+  animation-delay: -1.4s;
+}
+.bg-rain-drop-2 {
+  left: 23%;
+  height: 220px;
+  animation-duration: 8.5s;
+  animation-delay: -4.8s;
+}
+.bg-rain-drop-3 {
+  left: 37%;
+  height: 150px;
+  animation-duration: 5.5s;
+  animation-delay: -2.7s;
+}
+.bg-rain-drop-4 {
+  left: 52%;
+  height: 240px;
+  animation-duration: 9.4s;
+  animation-delay: -6.1s;
+}
+.bg-rain-drop-5 {
+  left: 66%;
+  height: 180px;
+  animation-duration: 7.1s;
+  animation-delay: -0.9s;
+}
+.bg-rain-drop-6 {
+  left: 80%;
+  height: 200px;
+  animation-duration: 10s;
+  animation-delay: -5.2s;
+}
+.bg-rain-drop-7 {
+  left: 91%;
+  height: 140px;
+  animation-duration: 6.8s;
+  animation-delay: -3.5s;
+}
+
+/* 13. Kaleido Petals */
+.bg-kaleido-a,
+.bg-kaleido-b {
+  position: absolute;
+  top: 48%;
+  left: 50%;
+  width: 130vmax;
+  height: 130vmax;
+  border-radius: 9999px;
+  mask-image: radial-gradient(circle, black 12%, rgba(0, 0, 0, 0.45) 45%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle, black 12%, rgba(0, 0, 0, 0.45) 45%, transparent 72%);
+  will-change: transform;
+}
+
+.bg-kaleido-a {
+  background: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 6deg,
+    var(--bg-tint-bright) 12deg,
+    transparent 18deg 45deg
+  );
+  opacity: 0.42;
+  animation: bg-rotate-center 28s linear infinite;
+}
+
+.bg-kaleido-b {
+  background: repeating-conic-gradient(
+    from 15deg at 50% 50%,
+    transparent 0deg 5deg,
+    var(--bg-tint-light) 10deg,
+    transparent 15deg 40deg
+  );
+  opacity: 0.36;
+  animation: bg-rotate-center-reverse 34s linear infinite;
+}
+
+/* 14. Topo Contours */
+.bg-topo-lines {
+  position: absolute;
+  inset: -240px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg fill='none' stroke='rgba(255,255,255,0.13)' stroke-width='1.1'%3E%3Cpath d='M0 40 Q60 10 120 40 T240 40'/%3E%3Cpath d='M0 95 Q60 65 120 95 T240 95'/%3E%3Cpath d='M0 150 Q60 120 120 150 T240 150'/%3E%3Cpath d='M0 205 Q60 175 120 205 T240 205'/%3E%3Ccircle cx='120' cy='120' r='34'/%3E%3Ccircle cx='120' cy='120' r='58' opacity='0.65'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 240px 240px;
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 25%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, black 25%, transparent 92%);
+  animation: bg-topo-drift 32s linear infinite;
+  will-change: transform;
+}
+
+/* 15. Bokeh Drift */
+.bg-bokeh {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(255, 255, 255, 0.2) 0%,
+    var(--bg-tint-bright) 42%,
+    rgba(255, 255, 255, 0.22) 66%,
+    transparent 82%
+  );
+  animation: bg-bokeh-rise 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.bg-bokeh-1 {
+  left: 8%;
+  width: 112px;
+  height: 112px;
+  animation-duration: 16s;
+  animation-delay: -3s;
+}
+.bg-bokeh-2 {
+  left: 22%;
+  width: 190px;
+  height: 190px;
+  animation-duration: 22s;
+  animation-delay: -11s;
+}
+.bg-bokeh-3 {
+  left: 42%;
+  width: 78px;
+  height: 78px;
+  animation-duration: 14s;
+  animation-delay: -7s;
+}
+.bg-bokeh-4 {
+  left: 58%;
+  width: 230px;
+  height: 230px;
+  animation-duration: 25s;
+  animation-delay: -16s;
+}
+.bg-bokeh-5 {
+  left: 72%;
+  width: 128px;
+  height: 128px;
+  animation-duration: 19s;
+  animation-delay: -4s;
+}
+.bg-bokeh-6 {
+  left: 86%;
+  width: 92px;
+  height: 92px;
+  animation-duration: 15s;
+  animation-delay: -9s;
+}
+.bg-bokeh-7 {
+  left: 34%;
+  width: 152px;
+  height: 152px;
+  animation-duration: 21s;
+  animation-delay: -13s;
+}
+
+/* 16. Cyber Diamonds */
+.bg-diamond-base {
+  position: absolute;
+  inset: 0;
+  background-size: 48px 48px;
+  background-image:
+    linear-gradient(45deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  mask-image: radial-gradient(ellipse 88% 82% at 50% 45%, black 25%, transparent 92%);
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 50% 45%, black 25%, transparent 92%);
+}
+
+.bg-diamond-beam-1,
+.bg-diamond-beam-2 {
+  position: absolute;
+  left: 0;
+  width: 240px;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  box-shadow: 0 0 12px rgba(255, 255, 255, 0.35);
+  will-change: transform, opacity;
+}
+
+.bg-diamond-beam-1 {
+  top: 32%;
+  animation: bg-diamond-sweep-1 10s linear -2s infinite;
+}
+
+.bg-diamond-beam-2 {
+  top: 66%;
+  animation: bg-diamond-sweep-2 12s linear -6s infinite;
+}
+
+@media (prefers-reduced-motion: reduce), (max-width: 1599px), (max-height: 819px) {
+  .bg-scene-root > * {
+    display: none;
+  }
+}

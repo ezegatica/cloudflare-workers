@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
+import { AsciiBackground } from './AsciiBackground';
 
 interface AuthShellProps {
 	title: string;
@@ -24,10 +25,11 @@ export function AuthShell({
 }: AuthShellProps) {
 	return (
 		<div
-			className="flex min-h-full flex-1 flex-col justify-center px-4 py-12 transition-colors duration-300 sm:px-6 lg:px-8"
+			className="relative flex min-h-full flex-1 flex-col justify-center px-4 py-12 transition-colors duration-300 sm:px-6 lg:px-8"
 			style={{ backgroundColor }}
 		>
-			<div className="sm:mx-auto sm:w-full sm:max-w-md">
+			<AsciiBackground backgroundColor={backgroundColor} />
+			<div className="relative z-10 sm:mx-auto sm:w-full sm:max-w-md">
 				<img
 					className="mx-auto h-24 w-auto rounded-xl object-contain"
 					src={logoUrl}
@@ -57,7 +59,7 @@ export function AuthShell({
 				)}
 			</div>
 
-			<div className="mt-8 sm:mx-auto sm:w-full sm:max-w-[480px]">
+			<div className="relative z-10 mt-8 sm:mx-auto sm:w-full sm:max-w-[480px]">
 				<div className="bg-white px-6 py-8 shadow-xl sm:rounded-lg sm:px-12">
 					{children}
 				</div>
