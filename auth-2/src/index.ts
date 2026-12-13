@@ -1,32 +1,105 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
-import jwt from '@tsndr/cloudflare-worker-jwt';
-
-/**
- * Welcome to Cloudflare Workers! This is your first worker.
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your worker in action
- * - Run `npm run deploy` to publish your worker
- *
- * Bind resources to your worker in `wrangler.toml`. After adding bindings, a type definition for the
- * `Env` object can be regenerated with `npm run cf-typegen`.
- *
- * Learn more at https://developers.cloudflare.com/workers/
- */
+import { handleAccountRoute } from './account.handler';
+import { handleApiKeysRoute } from './apikeys.handler';
+import { handleAppsRoute } from './apps.handler';
+import { handleAuthRoute } from './auth.handler';
+import { verifyLegacyHS256Token } from './crypto';
+import { runCleanupCron } from './cron';
+import { errorResponse, handleOptions, jsonResponse } from './http';
+import { verifyApiKey, verifySessionJwt } from './session.helper';
+import { handleGroupsRoute } from './groups.handler';
+import { handleUsersRoute } from './users.handler';
 
 export default class AuthWorker extends WorkerEntrypoint<Env> {
-	// Currently, entrypoints without a named handler are not supported
-	async fetch() {
-		return new Response(null, { status: 404 });
+	async fetch(request: Request): Promise<Response> {
+		if (request.method === 'OPTIONS') {
+			return handleOptions(request);
+		}
+
+		const url = new URL(request.url);
+		const { pathname } = url;
+
+		if (pathname === '/' && request.method === 'GET') {
+			return jsonResponse(
+				{
+					service: 'auth-2',
+					status: 'ok',
+					jwks: '/.well-known/jwks.json',
+				},
+				200,
+				request
+			);
+		}
+
+		if (pathname.startsWith('/api/apps')) {
+			return handleAppsRoute(request, this.env, pathname);
+		}
+
+		if (pathname.startsWith('/api/account')) {
+			return handleAccountRoute(request, this.env, pathname);
+		}
+
+		if (pathname.startsWith('/api/users') || pathname.startsWith('/users')) {
+			return handleUsersRoute(request, this.env, pathname);
+		}
+
+		if (pathname.startsWith('/api/groups')) {
+			return handleGroupsRoute(request, this.env, pathname);
+		}
+
+		if (pathname.startsWith('/api/api-keys')) {
+			return handleApiKeysRoute(request, this.env, pathname);
+		}
+
+		if (
+			pathname.startsWith('/api/auth') ||
+			pathname.startsWith('/auth/google') ||
+			pathname === '/.well-known/jwks.json' ||
+			pathname === '/public-key' ||
+			pathname === '/cert.pem' ||
+			pathname === '/validate' ||
+			pathname === '/logout' ||
+			pathname === '/revoke'
+		) {
+			return handleAuthRoute(request, this.env, url);
+		}
+
+		// Friendly redirect if old /login or /register URLs hit the backend directly
+		if ((pathname === '/login' || pathname === '/register') && request.method === 'GET') {
+			if (this.env.SSO_ORIGIN && new URL(this.env.SSO_ORIGIN).origin !== url.origin) {
+				const target = new URL(pathname, this.env.SSO_ORIGIN);
+				target.search = url.search;
+				return Response.redirect(target.toString(), 302);
+			}
+		}
+
+		return errorResponse('Not Found', 404, request);
 	}
 
-	async validate(token: string) {
-		try {
-			const secretNullable = (await this.env.USERS_KV.get('secret')) as string;
-			const valid = await jwt.verify(token, secretNullable, { algorithm: 'HS256' });
-			return valid;
-		} catch (error) {
-			return false;
+	async scheduled(_controller: ScheduledController): Promise<void> {
+		await runCleanupCron(this.env);
+	}
+
+	// --- Service Binding RPC Methods (used by url-shortener and internal Workers) ---
+
+	getPublicKey(): string {
+		return this.env.PUBLIC_KEY;
+	}
+
+	async validateSSO(token: string, appName: string): Promise<boolean> {
+		if (token.startsWith('gati_ak_')) {
+			const res = await verifyApiKey(this.env, token, { requiredApp: appName });
+			return res.valid;
 		}
+		const res = await verifySessionJwt(this.env, token, {
+			checkRevocation: true,
+			requiredApp: appName,
+		});
+		return res.valid;
+	}
+
+	async validate(token: string): Promise<boolean> {
+		const res = await verifyLegacyHS256Token(this.env, token);
+		return res.valid;
 	}
 }

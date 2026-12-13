@@ -1,0 +1,28 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "auth-ui"
+main = "worker/index.ts"
+compatibility_date = "2025-05-01"
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[assets]
+directory = "dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = [
+  "/api/*",
+  "/.well-known/*",
+  "/users/*",
+  "/validate",
+  "/auth/*",
+  "/public-key",
+  "/cert.pem"
+]
+
+[[services]]
+binding = "AUTH"
+service = "auth-2"
