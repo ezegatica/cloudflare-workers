@@ -125,6 +125,9 @@ export async function handleUsersRoute(
 		if (!role || !['admin', 'user'].includes(role)) {
 			return errorResponse('Invalid role provided', 400, request);
 		}
+		if (id === auth.user.id && role !== 'admin') {
+			return errorResponse('You cannot remove your own admin role', 400, request);
+		}
 
 		const user = await env.USERS_DB.prepare('SELECT id FROM users WHERE id = ?')
 			.bind(id)
@@ -134,6 +137,11 @@ export async function handleUsersRoute(
 		await env.USERS_DB.prepare('UPDATE users SET role = ? WHERE id = ?')
 			.bind(role, id)
 			.run();
+		if (role !== 'admin') {
+			await env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE user_id = ?')
+				.bind(id)
+				.run();
+		}
 		return jsonResponse({ message: `User role updated to ${role}` }, 200, request);
 	}
 

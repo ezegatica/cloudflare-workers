@@ -81,7 +81,7 @@ export function AccountPage() {
 			}
 		>
 			{/* Tabs */}
-			<div className="mb-6 flex overflow-x-auto border-b border-gray-200">
+			<div className="mb-6 flex overflow-x-auto overflow-y-hidden border-b border-gray-200">
 				{(
 					[
 						['profile', 'Perfil'],
@@ -98,7 +98,7 @@ export function AccountPage() {
 							setError('');
 							setSuccess('');
 						}}
-						className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
+						className={`whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition ${
 							tab === id
 								? 'border-gray-900 text-gray-900'
 								: 'border-transparent text-gray-500 hover:text-gray-800'

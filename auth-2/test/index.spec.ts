@@ -7,6 +7,7 @@ import migration0002 from '../migrations/0002_sso_complete.sql?raw';
 import migration0003 from '../migrations/0003_whitelist_and_apps.sql?raw';
 import migration0004 from '../migrations/0004_app_environments_and_user_status.sql?raw';
 import migration0005 from '../migrations/0005_user_groups_and_env_whitelist.sql?raw';
+import migration0006 from '../migrations/0006_login_url_and_api_keys.sql?raw';
 
 async function runSqlStatements(sql: string) {
 	const cleaned = sql
@@ -79,6 +80,7 @@ describe('auth-2 SSO Worker', () => {
 		await runSqlStatements(migration0003);
 		await runSqlStatements(migration0004);
 		await runSqlStatements(migration0005);
+		await runSqlStatements(migration0006);
 	});
 
 	afterAll(() => {
@@ -813,5 +815,110 @@ describe('auth-2 SSO Worker', () => {
 		}>;
 		const memberPortal = memberApps.find((a) => a.id === 'portal-app');
 		expect(memberPortal?.environments?.map((e) => e.name)).toEqual(['production', 'staging']);
+	});
+
+	it('blocks untrusted CORS origins with credentials and validates refresh token secret on revoke', async () => {
+		const res = await SELF.fetch('https://sso.eze.net.ar/api/auth/session', {
+			headers: { Origin: 'https://evil-attacker.example' },
+		});
+		expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+		expect(res.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+
+		const allowedRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/session', {
+			headers: { Origin: 'https://dashboard-git-feat-sso-gati.vercel.app' },
+		});
+		expect(allowedRes.headers.get('Access-Control-Allow-Origin')).toBe(
+			'https://dashboard-git-feat-sso-gati.vercel.app'
+		);
+		expect(allowedRes.headers.get('Access-Control-Allow-Credentials')).toBe('true');
+
+		const badRevoke = await SELF.fetch('https://sso.eze.net.ar/api/auth/revoke', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ refresh_token: 'nonexistent-jti.wrong-secret' }),
+		});
+		expect(badRevoke.status).toBe(401);
+	});
+
+	it('supports admin API keys, loginUrl per app/env, and thorough logout cookie clearing', async () => {
+		const bcrypt = await import('bcryptjs');
+		const passHash = await bcrypt.default.hash('AdminPass1234', 4);
+		const adminId = crypto.randomUUID();
+		await env.USERS_DB.prepare(
+			"INSERT INTO users (id, email, password, role, email_verified) VALUES (?, ?, ?, 'admin', 1)"
+		)
+			.bind(adminId, 'ak-admin@example.com', passHash)
+			.run();
+
+		const loginRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'ak-admin@example.com', password: 'AdminPass1234', app: 'dashboard' }),
+		});
+		const code = new URL(((await loginRes.json()) as { redirect: string }).redirect).searchParams.get('code')!;
+		const tokRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/token', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ grant_type: 'authorization_code', code }),
+		});
+		const { access_token: adminBearer } = (await tokRes.json()) as { access_token: string };
+
+		// Create API key
+		const createKeyRes = await SELF.fetch('https://sso.eze.net.ar/api/api-keys', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${adminBearer}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({ name: 'MCP Test Key', expiresInDays: 30 }),
+		});
+		expect(createKeyRes.status).toBe(201);
+		const { apiKey, record } = (await createKeyRes.json()) as {
+			apiKey: string;
+			record: { id: string };
+		};
+		expect(apiKey.startsWith('gati_ak_')).toBe(true);
+
+		// Authenticate with API key on /api/account/me & /api/apps
+		const meRes = await SELF.fetch('https://sso.eze.net.ar/api/account/me', {
+			headers: { Authorization: `Bearer ${apiKey}` },
+		});
+		expect(meRes.status).toBe(200);
+		expect(((await meRes.json()) as { email: string }).email).toBe('ak-admin@example.com');
+
+		const createAppRes = await SELF.fetch('https://sso.eze.net.ar/api/apps', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				id: 'direct-login-app',
+				title: 'Direct Login App',
+				redirectUrl: 'https://direct.example.com/api/auth/callback',
+				loginUrl: 'https://direct.example.com/api/auth/login',
+			}),
+		});
+		expect(createAppRes.status).toBe(201);
+		const createdApp = (await createAppRes.json()) as { loginUrl?: string };
+		expect(createdApp.loginUrl).toBe('https://direct.example.com/api/auth/login');
+
+		// Revoke API key -> subsequent use rejected
+		const revokeRes = await SELF.fetch(`https://sso.eze.net.ar/api/api-keys/${record.id}`, {
+			method: 'DELETE',
+			headers: { Authorization: `Bearer ${adminBearer}` },
+		});
+		expect(revokeRes.status).toBe(200);
+
+		const afterRevoke = await SELF.fetch('https://sso.eze.net.ar/api/account/me', {
+			headers: { Authorization: `Bearer ${apiKey}` },
+		});
+		expect(afterRevoke.status).toBe(401);
+
+		// Logout clears sso_session, access_token, and refresh_token cookies
+		const logoutRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/logout', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: '{}',
+		});
+		expect(logoutRes.status).toBe(200);
+		const setCookie = logoutRes.headers.get('Set-Cookie') || '';
+		expect(setCookie).toContain('sso_session=;');
+		expect(setCookie).toContain('access_token=;');
+		expect(setCookie).toContain('refresh_token=;');
 	});
 });

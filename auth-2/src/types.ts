@@ -48,6 +48,7 @@ export interface AppRow {
 	admin_only: number;
 	whitelist_only: number;
 	app_url: string | null;
+	login_url: string | null;
 	is_active: number;
 	created_at: number;
 	updated_at: number;
@@ -58,6 +59,7 @@ export interface AppEnvironmentRow {
 	name: string;
 	redirect_url: string;
 	app_url: string | null;
+	login_url: string | null;
 	is_default: number;
 	whitelist_only: number;
 	created_at: number;
@@ -67,6 +69,7 @@ export interface AppEnvironment {
 	name: string;
 	redirectUrl: string;
 	appUrl: string;
+	loginUrl?: string | null;
 	isDefault: boolean;
 	whitelistOnly: boolean;
 }
@@ -96,6 +99,7 @@ export interface PublicAppConfig {
 	adminOnly: boolean;
 	whitelistOnly: boolean;
 	appUrl: string;
+	loginUrl?: string | null;
 	isActive: boolean;
 	environment?: string;
 	environments?: AppEnvironment[];
@@ -177,6 +181,7 @@ export function toPublicApp(
 		name: e.name,
 		redirectUrl: e.redirect_url,
 		appUrl: e.app_url || toOrigin(e.redirect_url),
+		loginUrl: e.login_url || null,
 		isDefault: e.is_default === 1,
 		whitelistOnly: e.whitelist_only === 1,
 	}));
@@ -188,6 +193,7 @@ export function toPublicApp(
 
 	const redirectUrl = selectedEnv?.redirectUrl || row.redirect_url;
 	const appUrl = selectedEnv?.appUrl || row.app_url || toOrigin(redirectUrl);
+	const loginUrl = selectedEnv?.loginUrl || row.login_url || null;
 
 	const allowedSet = new Set<string>(parseAllowedRedirectUrls(row.allowed_redirect_urls, redirectUrl));
 	for (const e of environments) allowedSet.add(e.redirectUrl);
@@ -202,6 +208,7 @@ export function toPublicApp(
 		adminOnly: row.admin_only === 1,
 		whitelistOnly: row.whitelist_only === 1 || Boolean(selectedEnv?.whitelistOnly),
 		appUrl,
+		loginUrl,
 		isActive: row.is_active === 1,
 		environment: selectedEnv?.name,
 		environments,

@@ -16,6 +16,7 @@ RESEND_FROM = "Gati Auth <no-reply@robot.ezegatica.com>"
 SSO_ORIGIN = "https://sso.eze.net.ar"
 RP_ID = "sso.eze.net.ar"
 RP_NAME = "Gati Auth"
+GOOGLE_REDIRECT_URI = "https://sso.eze.net.ar/api/auth/google/callback"
 
 [triggers]
 crons = ["0 4 * * *"]

@@ -5,7 +5,7 @@ import {
 	toPublicUser,
 	verifyRS256Token,
 } from './crypto';
-import { getBearerToken, parseCookies } from './http';
+import { assertSameOriginOrAllowed, getBearerToken, parseCookies } from './http';
 import type { AppEnvironmentRow, AppRow, PublicAppConfig, UserRow } from './types';
 import { parseAllowedRedirectUrls, toPublicApp } from './types';
 
@@ -314,18 +314,78 @@ export async function verifySessionJwt(
 	return { valid: true, user, jti };
 }
 
+export async function verifyApiKey(
+	env: Env,
+	rawKey: string,
+	options: { requireAdmin?: boolean; requiredApp?: string } = {}
+): Promise<{ valid: boolean; user?: UserRow }> {
+	if (!rawKey.startsWith('gati_ak_')) return { valid: false };
+	const dotIdx = rawKey.indexOf('.');
+	if (dotIdx === -1) return { valid: false };
+	const id = rawKey.slice('gati_ak_'.length, dotIdx);
+	const secret = rawKey.slice(dotIdx + 1);
+	if (!id || !secret) return { valid: false };
+
+	const row = await env.USERS_DB.prepare(
+		'SELECT id, user_id, key_hash, scopes, expires_at, revoked FROM api_keys WHERE id = ? AND revoked = 0'
+	)
+		.bind(id)
+		.first<{
+			id: string;
+			user_id: string;
+			key_hash: string;
+			scopes: string;
+			expires_at: number | null;
+			revoked: number;
+		}>();
+
+	if (!row) return { valid: false };
+	const now = Math.floor(Date.now() / 1000);
+	if (row.expires_at !== null && row.expires_at < now) return { valid: false };
+	if ((await sha256Hex(secret)) !== row.key_hash) return { valid: false };
+
+	const user = await getUserById(env, row.user_id);
+	if (!user || user.is_disabled === 1) return { valid: false };
+	if (options.requireAdmin && user.role !== 'admin') return { valid: false };
+
+	if (options.requiredApp) {
+		const app = await getAppRow(env, options.requiredApp);
+		if (!app) return { valid: false };
+		const access = await canUserAccessApp(env, user, app);
+		if (!access.allowed) return { valid: false };
+	}
+
+	await env.USERS_DB.prepare('UPDATE api_keys SET last_used_at = ? WHERE id = ?')
+		.bind(now, row.id)
+		.run();
+
+	return { valid: true, user };
+}
+
 export async function authenticateRequest(
 	request: Request,
 	env: Env,
 	options: { requireAdmin?: boolean } = {}
 ): Promise<{ user: UserRow; jti?: string } | null> {
 	const bearer = getBearerToken(request);
+	if (bearer && bearer.startsWith('gati_ak_')) {
+		const res = await verifyApiKey(env, bearer, { requireAdmin: options.requireAdmin });
+		if (!res.valid || !res.user) return null;
+		return { user: res.user };
+	}
+
 	const cookies = parseCookies(request);
 	const token = bearer || cookies[SSO_COOKIE_NAME] || cookies['access_token'];
 	if (!token) return null;
 
-	// If authenticated via sso_session cookie (or legacy access_token), enforce DB revocation
-	const checkRevocation = !bearer;
+	if (!bearer && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method)) {
+		if (!assertSameOriginOrAllowed(request)) {
+			return null;
+		}
+	}
+
+	// Enforce DB revocation for cookie sessions and all admin requests
+	const checkRevocation = !bearer || Boolean(options.requireAdmin);
 	const verified = await verifySessionJwt(env, token, { checkRevocation });
 	if (!verified.valid || !verified.user) return null;
 	if (options.requireAdmin && verified.user.role !== 'admin') return null;
