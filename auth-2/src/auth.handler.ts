@@ -22,7 +22,9 @@ import {
 } from './email.service';
 import {
 	buildCorsHeaders,
+	clearSsoCookiesOnHeaders,
 	errorResponse,
+	isAllowedOrigin,
 	jsonResponse,
 	parseCookies,
 	serializeCookie,
@@ -720,6 +722,10 @@ export async function handleAuthRoute(
 
 		// Mode: Link Google to an existing logged-in account from Accounts Center
 		if (parsedState.mode === 'link' && parsedState.userId) {
+			const sessionAuth = await authenticateRequest(request, env);
+			if (!sessionAuth || sessionAuth.user.id !== parsedState.userId) {
+				return Response.redirect(`${ssoOrigin}/account?tab=security&error=link_session_mismatch`, 302);
+			}
 			const existingGoogleOwner = await env.USERS_DB.prepare(
 				'SELECT id FROM users WHERE google_id = ? AND id != ?'
 			)
@@ -1173,12 +1179,15 @@ export async function handleAuthRoute(
 	// --- Logout & Revoke ---
 	if (
 		(pathname === '/api/auth/logout' || pathname === '/logout') &&
-		request.method === 'POST'
+		(request.method === 'POST' || request.method === 'GET')
 	) {
-		const body = (await request.json().catch(() => ({}))) as {
-			access_token?: string;
-			refresh_token?: string;
-		};
+		const body =
+			request.method === 'POST'
+				? ((await request.json().catch(() => ({}))) as {
+						access_token?: string;
+						refresh_token?: string;
+					})
+				: {};
 		const cookies = parseCookies(request);
 
 		// Revoke sso_session cookie if present
@@ -1192,13 +1201,18 @@ export async function handleAuthRoute(
 			}
 		}
 
-		// Revoke refresh_token if provided
+		// Revoke refresh_token only if secret matches KV hash
 		if (body.refresh_token && body.refresh_token.includes('.')) {
-			const jti = body.refresh_token.split('.')[0];
-			await Promise.all([
-				env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ?').bind(jti).run(),
-				env.USERS_KV.delete(`rt_hash:${jti}`),
-			]);
+			const dotIdx = body.refresh_token.indexOf('.');
+			const jti = body.refresh_token.slice(0, dotIdx);
+			const secret = body.refresh_token.slice(dotIdx + 1);
+			const storedHash = await env.USERS_KV.get(`rt_hash:${jti}`);
+			if (storedHash && (await sha256Hex(secret)) === storedHash) {
+				await Promise.all([
+					env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ?').bind(jti).run(),
+					env.USERS_KV.delete(`rt_hash:${jti}`),
+				]);
+			}
 		}
 
 		// Revoke access_token jti if provided
@@ -1211,10 +1225,31 @@ export async function handleAuthRoute(
 			}
 		}
 
-		const clearSso = serializeCookie(SSO_COOKIE_NAME, '', request, 0);
-		return jsonResponse({ message: 'Logged out' }, 200, request, {
-			'Set-Cookie': clearSso,
+		if (request.method === 'GET') {
+			const ssoOrigin = getSsoOrigin(request, env);
+			const returnTo = url.searchParams.get('return_to');
+			let target = `${ssoOrigin}/login`;
+			if (returnTo) {
+				try {
+					const parsed = new URL(returnTo);
+					if (isAllowedOrigin(parsed.origin)) {
+						target = parsed.toString();
+					}
+				} catch {
+					// keep default login URL
+				}
+			}
+			const headers = new Headers({ Location: target });
+			clearSsoCookiesOnHeaders(headers, request);
+			return new Response(null, { status: 302, headers });
+		}
+
+		const headers = new Headers({
+			'Content-Type': 'application/json',
+			...buildCorsHeaders(request),
 		});
+		clearSsoCookiesOnHeaders(headers, request);
+		return new Response(JSON.stringify({ message: 'Logged out' }), { status: 200, headers });
 	}
 
 	if (
@@ -1226,7 +1261,13 @@ export async function handleAuthRoute(
 			refresh_token?: string;
 		};
 		if (body.refresh_token && body.refresh_token.includes('.')) {
-			const jti = body.refresh_token.split('.')[0];
+			const dotIdx = body.refresh_token.indexOf('.');
+			const jti = body.refresh_token.slice(0, dotIdx);
+			const secret = body.refresh_token.slice(dotIdx + 1);
+			const storedHash = await env.USERS_KV.get(`rt_hash:${jti}`);
+			if (!storedHash || (await sha256Hex(secret)) !== storedHash) {
+				return errorResponse('Invalid refresh token', 401, request);
+			}
 			await Promise.all([
 				env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ?').bind(jti).run(),
 				env.USERS_KV.delete(`rt_hash:${jti}`),

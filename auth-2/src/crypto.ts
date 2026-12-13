@@ -145,7 +145,11 @@ export async function verifyRS256Token(
 ): Promise<{ valid: boolean; payload?: Record<string, unknown> }> {
 	try {
 		const { publicKey } = await getKeyPair(env);
-		const { payload } = await jwtVerify(token, publicKey, { algorithms: ['RS256'] });
+		const issuer = env.SSO_ORIGIN || 'https://sso.eze.net.ar';
+		const { payload } = await jwtVerify(token, publicKey, {
+			algorithms: ['RS256'],
+			issuer,
+		});
 		return { valid: true, payload: payload as Record<string, unknown> };
 	} catch {
 		return { valid: false };

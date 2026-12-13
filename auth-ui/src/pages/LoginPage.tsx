@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { KeyRound, Loader2, MailCheck, ShieldAlert } from 'lucide-react';
@@ -35,7 +35,6 @@ export function LoginPage() {
 
 	const hasErrParam = Boolean(searchParams.get('error'));
 	const hasMfaParam = Boolean(searchParams.get('mfaToken'));
-	const sessionCheckedRef = useRef(false);
 
 	const [email, setEmail] = useState('');
 	const [password, setPassword] = useState('');
@@ -43,6 +42,7 @@ export function LoginPage() {
 	const [mfaCode, setMfaCode] = useState('');
 	const [loading, setLoading] = useState(false);
 	const [checkingSession, setCheckingSession] = useState(true);
+	const [redirecting, setRedirecting] = useState(false);
 	const [needsVerification, setNeedsVerification] = useState(false);
 	const [info, setInfo] = useState<string | null>(null);
 	const [error, setError] = useState<string | null>(() => {
@@ -50,20 +50,23 @@ export function LoginPage() {
 		return errParam ? ERROR_MESSAGES[errParam] || errParam : null;
 	});
 
-	// Silent SSO check if user already has an active sso_session cookie (fires once)
+	// Silent SSO check if user already has an active sso_session cookie
 	useEffect(() => {
-		if (hasErrParam || hasMfaParam || sessionCheckedRef.current) {
+		if (hasErrParam || hasMfaParam) {
 			setCheckingSession(false);
 			return;
 		}
-		sessionCheckedRef.current = true;
-		let cancelled = false;
+		const controller = new AbortController();
+		let isRedirecting = false;
 		apiFetch<{ authenticated: boolean; authorized?: boolean; redirect?: string; code?: string }>(
-			`/api/auth/session${oauthQueryString ? `?${oauthQueryString}` : ''}`
+			`/api/auth/session${oauthQueryString ? `?${oauthQueryString}` : ''}`,
+			{ signal: controller.signal }
 		)
 			.then((res) => {
-				if (cancelled) return;
+				if (controller.signal.aborted) return;
 				if (res.authenticated && res.redirect) {
+					isRedirecting = true;
+					setRedirecting(true);
 					window.location.href = res.redirect;
 					return;
 				}
@@ -72,17 +75,24 @@ export function LoginPage() {
 				} else if (res.authenticated && res.code === 'WHITELIST_REQUIRED') {
 					setError(ERROR_MESSAGES.whitelist_required);
 				} else if (res.authenticated && !appId) {
+					isRedirecting = true;
+					setRedirecting(true);
 					navigate('/account', { replace: true });
 					return;
 				}
 			})
-			.catch(() => undefined)
+			.catch((err) => {
+				if (controller.signal.aborted) return;
+				if (err instanceof ApiError) {
+					setError(err.message);
+				}
+			})
 			.finally(() => {
-				if (!cancelled) setCheckingSession(false);
+				if (!controller.signal.aborted && !isRedirecting) setCheckingSession(false);
 			});
 
 		return () => {
-			cancelled = true;
+			controller.abort();
 		};
 	}, [appId, hasErrParam, hasMfaParam, navigate, oauthQueryString]);
 
@@ -118,6 +128,7 @@ export function LoginPage() {
 			}
 
 			if (res.redirect) {
+				setRedirecting(true);
 				window.location.href = res.redirect;
 			} else {
 				navigate('/account');
@@ -144,8 +155,10 @@ export function LoginPage() {
 				method: 'POST',
 				body: JSON.stringify({ mfaToken, code: mfaCode }),
 			});
-			if (res.redirect) window.location.href = res.redirect;
-			else navigate('/account');
+			if (res.redirect) {
+				setRedirecting(true);
+				window.location.href = res.redirect;
+			} else navigate('/account');
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'Código inválido');
 		} finally {
@@ -180,8 +193,10 @@ export function LoginPage() {
 				body: JSON.stringify({ challengeId, response }),
 			});
 
-			if (res.redirect) window.location.href = res.redirect;
-			else navigate('/account');
+			if (res.redirect) {
+				setRedirecting(true);
+				window.location.href = res.redirect;
+			} else navigate('/account');
 		} catch (err) {
 			setError(err instanceof Error ? err.message : 'No se pudo autenticar con Passkey');
 		} finally {
@@ -211,16 +226,27 @@ export function LoginPage() {
 		window.location.href = `/api/auth/google${oauthQueryString ? `?${oauthQueryString}` : ''}`;
 	}
 
-	if (appLoading || checkingSession) {
+	if (appLoading || checkingSession || redirecting) {
 		return (
 			<AuthShell
 				title={app.title}
 				logoUrl={app.logoUrl}
 				backgroundColor={app.backgroundColor}
 			>
-				<div className="flex flex-col items-center justify-center py-8 text-gray-600">
-					<Loader2 className="h-7 w-7 animate-spin text-gray-900" />
-					<p className="mt-3 text-sm">Verificando sesión...</p>
+				<div className="flex flex-col items-center justify-center py-8 text-center text-gray-600">
+					<Loader2 className="h-8 w-8 animate-spin text-gray-900" />
+					{redirecting ? (
+						<>
+							<p className="mt-3 text-sm font-medium text-gray-900">
+								Sesión activa detectada
+							</p>
+							<p className="mt-1 text-xs text-gray-500">
+								Redirigiendo automáticamente a {app.title}...
+							</p>
+						</>
+					) : (
+						<p className="mt-3 text-sm">Verificando sesión...</p>
+					)}
 				</div>
 			</AuthShell>
 		);

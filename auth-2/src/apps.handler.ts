@@ -27,8 +27,18 @@ interface EnvInput {
 	name: string;
 	redirectUrl: string;
 	appUrl?: string;
+	loginUrl?: string | null;
 	isDefault?: boolean;
 	whitelistOnly?: boolean;
+}
+
+function sanitizeOptionalUrl(raw: unknown): string | null {
+	if (typeof raw !== 'string' || !raw.trim()) return null;
+	try {
+		return new URL(raw.trim()).toString();
+	} catch {
+		return null;
+	}
 }
 
 function normalizeEnvironments(
@@ -53,6 +63,7 @@ function normalizeEnvironments(
 						typeof r.appUrl === 'string' && r.appUrl.trim()
 							? r.appUrl.trim()
 							: parsed.origin,
+					loginUrl: sanitizeOptionalUrl(r.loginUrl),
 					isDefault: Boolean(r.isDefault),
 					whitelistOnly: Boolean(r.whitelistOnly),
 				});
@@ -66,6 +77,7 @@ function normalizeEnvironments(
 			name: 'production',
 			redirectUrl: fallbackRedirectUrl,
 			appUrl: fallbackAppUrl,
+			loginUrl: null,
 			isDefault: true,
 			whitelistOnly: false,
 		});
@@ -82,13 +94,14 @@ async function syncAppEnvironments(env: Env, appId: string, envs: EnvInput[]) {
 		.run();
 	for (const e of envs) {
 		await env.USERS_DB.prepare(
-			'INSERT INTO app_environments (app_id, name, redirect_url, app_url, is_default, whitelist_only) VALUES (?, ?, ?, ?, ?, ?)'
+			'INSERT INTO app_environments (app_id, name, redirect_url, app_url, login_url, is_default, whitelist_only) VALUES (?, ?, ?, ?, ?, ?, ?)'
 		)
 			.bind(
 				appId,
 				e.name,
 				e.redirectUrl,
 				e.appUrl || null,
+				e.loginUrl || null,
 				e.isDefault ? 1 : 0,
 				e.whitelistOnly ? 1 : 0
 			)
@@ -370,9 +383,11 @@ export async function handleAppsRoute(
 			);
 			const now = Math.floor(Date.now() / 1000);
 
+			const loginUrlInput = defaultEnv.loginUrl || sanitizeOptionalUrl(body.loginUrl);
+
 			await env.USERS_DB.prepare(
-				`INSERT INTO apps (id, title, redirect_url, allowed_redirect_urls, background_color, logo_url, admin_only, whitelist_only, app_url, is_active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				`INSERT INTO apps (id, title, redirect_url, allowed_redirect_urls, background_color, logo_url, admin_only, whitelist_only, app_url, login_url, is_active, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 				.bind(
 					id,
@@ -384,6 +399,7 @@ export async function handleAppsRoute(
 					adminOnly,
 					whitelistOnly,
 					defaultEnv.appUrl || appUrlInput,
+					loginUrlInput,
 					isActive,
 					now,
 					now
@@ -439,7 +455,9 @@ export async function handleAppsRoute(
 				name: e.name,
 				redirectUrl: e.is_default === 1 && body.redirectUrl ? redirectUrlInput : e.redirect_url,
 				appUrl: e.is_default === 1 && body.appUrl ? appUrlInput : e.app_url || undefined,
+				loginUrl: e.is_default === 1 && body.loginUrl !== undefined ? sanitizeOptionalUrl(body.loginUrl) : e.login_url,
 				isDefault: e.is_default === 1,
+				whitelistOnly: e.whitelist_only === 1,
 			}));
 		} else {
 			nextEnvs = normalizeEnvironments([], redirectUrlInput, appUrlInput);
@@ -473,9 +491,13 @@ export async function handleAppsRoute(
 		);
 		const now = Math.floor(Date.now() / 1000);
 
+		const loginUrlInput =
+			defaultEnv.loginUrl ??
+			(body.loginUrl !== undefined ? sanitizeOptionalUrl(body.loginUrl) : existing.login_url);
+
 		await env.USERS_DB.prepare(
 			`UPDATE apps
-       SET title = ?, redirect_url = ?, allowed_redirect_urls = ?, background_color = ?, logo_url = ?, admin_only = ?, whitelist_only = ?, app_url = ?, is_active = ?, updated_at = ?
+       SET title = ?, redirect_url = ?, allowed_redirect_urls = ?, background_color = ?, logo_url = ?, admin_only = ?, whitelist_only = ?, app_url = ?, login_url = ?, is_active = ?, updated_at = ?
        WHERE id = ?`
 		)
 			.bind(
@@ -487,6 +509,7 @@ export async function handleAppsRoute(
 				adminOnly,
 				whitelistOnly,
 				defaultEnv.appUrl || appUrlInput,
+				loginUrlInput,
 				isActive,
 				now,
 				targetId

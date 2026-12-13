@@ -1,6 +1,43 @@
 const ALLOWED_METHODS = 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS';
 const DEFAULT_HEADERS = 'Content-Type, Authorization, Accept';
 
+export function isAllowedOrigin(origin: string): boolean {
+	try {
+		const parsed = new URL(origin);
+		const { protocol, hostname } = parsed;
+		if (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1')) {
+			return true;
+		}
+		if (protocol !== 'https:') {
+			return false;
+		}
+		if (
+			hostname === 'eze.net.ar' ||
+			hostname.endsWith('.eze.net.ar') ||
+			hostname === 'ezegatica.com' ||
+			hostname.endsWith('.ezegatica.com') ||
+			hostname.endsWith('.ezeg.workers.dev') ||
+			(hostname.endsWith('-gati.vercel.app') && !hostname.includes('..'))
+		) {
+			return true;
+		}
+		return false;
+	} catch {
+		return false;
+	}
+}
+
+export function assertSameOriginOrAllowed(request: Request): boolean {
+	const origin = request.headers.get('Origin');
+	if (!origin) return true;
+	if (isAllowedOrigin(origin)) return true;
+	try {
+		return new URL(request.url).origin === origin;
+	} catch {
+		return false;
+	}
+}
+
 export function buildCorsHeaders(request?: Request): Record<string, string> {
 	const origin = request?.headers.get('Origin');
 	if (!origin) {
@@ -8,6 +45,13 @@ export function buildCorsHeaders(request?: Request): Record<string, string> {
 			'Access-Control-Allow-Origin': '*',
 			'Access-Control-Allow-Methods': ALLOWED_METHODS,
 			'Access-Control-Allow-Headers': DEFAULT_HEADERS,
+		};
+	}
+	if (!isAllowedOrigin(origin)) {
+		return {
+			'Access-Control-Allow-Methods': ALLOWED_METHODS,
+			'Access-Control-Allow-Headers': request?.headers.get('Access-Control-Request-Headers') || DEFAULT_HEADERS,
+			Vary: 'Origin',
 		};
 	}
 	return {
@@ -89,8 +133,17 @@ export function serializeCookie(
 		`Max-Age=${maxAgeSeconds}`,
 		'SameSite=Lax',
 	];
+	if (maxAgeSeconds <= 0) {
+		parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+	}
 	if (isHttps) parts.push('Secure');
 	return parts.join('; ');
+}
+
+export function clearSsoCookiesOnHeaders(headers: Headers, request: Request) {
+	for (const cookieName of ['sso_session', 'access_token', 'refresh_token']) {
+		headers.append('Set-Cookie', serializeCookie(cookieName, '', request, 0));
+	}
 }
 
 export function getBearerToken(request: Request): string | null {

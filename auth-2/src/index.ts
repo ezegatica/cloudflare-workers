@@ -1,11 +1,12 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { handleAccountRoute } from './account.handler';
+import { handleApiKeysRoute } from './apikeys.handler';
 import { handleAppsRoute } from './apps.handler';
 import { handleAuthRoute } from './auth.handler';
 import { verifyLegacyHS256Token } from './crypto';
 import { runCleanupCron } from './cron';
 import { errorResponse, handleOptions, jsonResponse } from './http';
-import { verifySessionJwt } from './session.helper';
+import { verifyApiKey, verifySessionJwt } from './session.helper';
 import { handleGroupsRoute } from './groups.handler';
 import { handleUsersRoute } from './users.handler';
 
@@ -46,6 +47,10 @@ export default class AuthWorker extends WorkerEntrypoint<Env> {
 			return handleGroupsRoute(request, this.env, pathname);
 		}
 
+		if (pathname.startsWith('/api/api-keys')) {
+			return handleApiKeysRoute(request, this.env, pathname);
+		}
+
 		if (
 			pathname.startsWith('/api/auth') ||
 			pathname.startsWith('/auth/google') ||
@@ -82,6 +87,10 @@ export default class AuthWorker extends WorkerEntrypoint<Env> {
 	}
 
 	async validateSSO(token: string, appName: string): Promise<boolean> {
+		if (token.startsWith('gati_ak_')) {
+			const res = await verifyApiKey(this.env, token, { requiredApp: appName });
+			return res.valid;
+		}
 		const res = await verifySessionJwt(this.env, token, {
 			checkRevocation: true,
 			requiredApp: appName,
