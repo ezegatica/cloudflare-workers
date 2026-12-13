@@ -2,5 +2,8 @@
 
 interface Env {
 	URLS_BINDING: KVNamespace;
-	AUTH: Fetcher;
+	SSO_APP_NAME: string;
+	AUTH: Fetcher & {
+		validateSSO(token: string, appName: string): Promise<boolean>;
+	};
 }
