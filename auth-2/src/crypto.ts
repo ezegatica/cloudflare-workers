@@ -90,16 +90,31 @@ export async function toPublicUser(row: UserRow): Promise<PublicUser> {
 export async function getKeyPair(env: Env) {
 	const privPem = normalizePem(env.PRIVATE_KEY_SECRET, 'PRIVATE KEY');
 	const pubPem = normalizePem(env.PUBLIC_KEY, 'PUBLIC KEY');
-	const [privateKey, publicKey, kid] = await Promise.all([
-		importPKCS8(privPem, 'RS256'),
-		importSPKI(pubPem, 'RS256', { extractable: true }),
-		sha256Base64Url(pubPem).then((h) => h.slice(0, 16)),
-	]);
-	return { privateKey, publicKey, kid };
+	const kidPromise = sha256Base64Url(pubPem).then((h) => h.slice(0, 16));
+
+	let alg: 'ES256' | 'RS256' = 'ES256';
+	let privateKey: Awaited<ReturnType<typeof importPKCS8>>;
+	let publicKey: Awaited<ReturnType<typeof importSPKI>>;
+
+	try {
+		[privateKey, publicKey] = await Promise.all([
+			importPKCS8(privPem, 'ES256'),
+			importSPKI(pubPem, 'ES256', { extractable: true }),
+		]);
+	} catch {
+		alg = 'RS256';
+		[privateKey, publicKey] = await Promise.all([
+			importPKCS8(privPem, 'RS256'),
+			importSPKI(pubPem, 'RS256', { extractable: true }),
+		]);
+	}
+
+	const kid = await kidPromise;
+	return { privateKey, publicKey, kid, alg };
 }
 
 export async function getJWKS(env: Env): Promise<{ keys: JWK[] }> {
-	const { publicKey, kid } = await getKeyPair(env);
+	const { publicKey, kid, alg } = await getKeyPair(env);
 	const jwk = await exportJWK(publicKey);
 	return {
 		keys: [
@@ -107,7 +122,7 @@ export async function getJWKS(env: Env): Promise<{ keys: JWK[] }> {
 				...jwk,
 				kid,
 				use: 'sig',
-				alg: 'RS256',
+				alg,
 			},
 		],
 	};
@@ -119,7 +134,7 @@ export async function signAccessToken(
 	jti: string,
 	expiresIn = '15m'
 ): Promise<string> {
-	const { privateKey, kid } = await getKeyPair(env);
+	const { privateKey, kid, alg } = await getKeyPair(env);
 	const issuer = env.SSO_ORIGIN || 'https://sso.eze.net.ar';
 	return new SignJWT({
 		sub: user.id,
@@ -132,7 +147,7 @@ export async function signAccessToken(
 		emailVerified: user.emailVerified,
 		jti,
 	})
-		.setProtectedHeader({ alg: 'RS256', typ: 'JWT', kid })
+		.setProtectedHeader({ alg, typ: 'JWT', kid })
 		.setIssuer(issuer)
 		.setIssuedAt()
 		.setExpirationTime(expiresIn)
@@ -144,10 +159,10 @@ export async function verifyRS256Token(
 	token: string
 ): Promise<{ valid: boolean; payload?: Record<string, unknown> }> {
 	try {
-		const { publicKey } = await getKeyPair(env);
+		const { publicKey, alg } = await getKeyPair(env);
 		const issuer = env.SSO_ORIGIN || 'https://sso.eze.net.ar';
 		const { payload } = await jwtVerify(token, publicKey, {
-			algorithms: ['RS256'],
+			algorithms: [alg],
 			issuer,
 		});
 		return { valid: true, payload: payload as Record<string, unknown> };

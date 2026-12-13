@@ -99,7 +99,7 @@ describe('auth-2 SSO Worker', () => {
 		expect(jwksRes.status).toBe(200);
 		const jwks = (await jwksRes.json()) as { keys: Array<{ alg: string; kty: string; kid: string }> };
 		expect(jwks.keys).toHaveLength(1);
-		expect(jwks.keys[0].alg).toBe('RS256');
+		expect(['ES256', 'RS256']).toContain(jwks.keys[0].alg);
 		expect(jwks.keys[0].kty).toBe('RSA');
 		expect(jwks.keys[0].kid).toBeTruthy();
 	});
