@@ -2,4 +2,8 @@
 
 interface Env {
 	RESEND_KEY: string;
+	NEON_API_KEY: string;
+	NEON_PROJECT_ID: string;
+	NEON_BRANCH_PROD: string;
+	NEON_BRANCH_PREVIEW: string;
 }

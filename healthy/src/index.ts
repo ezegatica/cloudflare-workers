@@ -1,89 +1,166 @@
-/**
- * Welcome to Cloudflare Workers!
- *
- * This is a template for a Scheduled Worker: a Worker that can run on a
- * configurable interval:
- * https://developers.cloudflare.com/workers/platform/triggers/cron-triggers/
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Run `curl "http://localhost:8787/__scheduled?cron=*+*+*+*+*"` to see your worker in action
- * - Run `npm run deploy` to publish your worker
- *
- * Bind resources to your worker in `wrangler.toml`. After adding bindings, a type definition for the
- * `Env` object can be regenerated with `npm run cf-typegen`.
- *
- * Learn more at https://developers.cloudflare.com/workers/
- */
-
 import { Resend } from 'resend';
+import { ApiResponse, CheckResult, MAX_ATTEMPTS, NeonComputeInfo, Target, buildEmail, nowAR } from './email';
 
-interface ApiResponse {
-	message: string;
-	result: Array<{ '?column?': number }> | null;
+const RETRY_DELAY_MS = 10_000;
+
+function getTargets(env: Env): Target[] {
+	return [
+		{
+			environment: 'production',
+			url: 'https://qmp.ezegatica.com/api/health/db',
+			appUrl: 'https://qmp.ezegatica.com/app',
+			neonBranchId: env.NEON_BRANCH_PROD,
+			neonBranchName: 'main',
+		},
+		{
+			environment: 'preview',
+			url: 'https://qmp.preview.ezegatica.com/api/health/db',
+			appUrl: 'https://qmp.preview.ezegatica.com',
+			neonBranchId: env.NEON_BRANCH_PREVIEW,
+			neonBranchName: 'dev',
+		},
+	];
 }
 
 export default {
 	fetch(req, env, ctx) {
 		return new Response('https://qmp.ezegatica.com', { status: 200 });
 	},
-	// The scheduled handler is invoked at the interval set in our wrangler.toml's
-	// [[triggers]] configuration.
 	async scheduled(event, env, ctx): Promise<void> {
-		// A Cron Trigger can make requests to other endpoints on the Internet,
-		// publish to a Queue, query a D1 Database, and much more.
-		const urls = ['https://qmp.ezegatica.com/api/health/db', 'https://qmp.preview.ezegatica.com/api/health/db'];
+		// Se chequean ambos ambientes siempre, aunque el primero falle.
+		const results = await Promise.all(getTargets(env).map((t) => checkTarget(t)));
 
-		// Fetch the URLs concurrently
-		const responses = await Promise.all(
-			urls.map((url) => fetch(url, {
-				cf: {
-					cacheTtl: 0,
-					cacheEverything: false
-				}
-			}))
-		);
-
-		// Check the responses
-		for (const response of responses) {
-			const environment = response.url.includes('preview') ? 'preview' : 'production';
-			if (!response.ok) {
-				return handleError(env, 
-					`${response.status} - ${response.statusText} > ${await response.text()}`,
-					environment
+		for (const r of results) {
+			if (r.ok) {
+				console.log(
+					`${nowAR()} > [${r.target.environment}] > trigger fired at ${event.cron}: ${r.body?.message} (${r.fetchMs}ms, intentos: ${r.attempts})`,
 				);
 			}
-	
-			const body = (await response.json()) as ApiResponse;
-	
-			if (body.result == null) {
-				return handleError(env, JSON.stringify(body), environment);
-			}
-			// You could store this result in KV, write to a D1 Database, or publish to a Queue.
-			// In this template, we'll just log the result:
-			console.log(`${new Date().toLocaleString('es-AR')} > [${environment}] > trigger fired at ${event.cron}: ${body.message}`);
 		}
 
+		const failed = results.filter((r) => !r.ok);
+		if (failed.length > 0) {
+			await handleError(env, event.cron, results, failed);
+		}
 	},
 } satisfies ExportedHandler<Env>;
 
-async function handleError(env: Env, message: string, environment: string): Promise<void> {
-	console.error(`${new Date().toLocaleString('es-AR')} > cron failed at: ${message}`);
+async function checkTarget(target: Target): Promise<CheckResult> {
+	let last: CheckResult | undefined;
+	for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+		last = await attemptOnce(target, attempt);
+		if (last.ok) {
+			last.recoveredOnRetry = attempt > 1;
+			return last;
+		}
+		console.error(`${nowAR()} > [${target.environment}] intento ${attempt}/${MAX_ATTEMPTS} falló: ${last.detail}`);
+		if (attempt < MAX_ATTEMPTS) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+	}
+	return last!;
+}
+
+async function attemptOnce(target: Target, attempt: number): Promise<CheckResult> {
+	const start = Date.now();
+	const base = { target, attempts: attempt, recoveredOnRetry: false };
+	try {
+		const response = await fetch(target.url, { cf: { cacheTtl: 0, cacheEverything: false } });
+		const fetchMs = Date.now() - start;
+		const common = {
+			...base,
+			httpStatus: response.status,
+			fetchMs,
+			vercelId: response.headers.get('x-vercel-id'),
+			cfRay: response.headers.get('cf-ray'),
+		};
+		const text = await response.text();
+		if (!response.ok) {
+			return { ...common, ok: false, detail: `HTTP ${response.status} ${response.statusText} > ${text.slice(0, 1000)}` };
+		}
+		let body: ApiResponse;
+		try {
+			body = JSON.parse(text) as ApiResponse;
+		} catch {
+			return { ...common, ok: false, detail: `Respuesta no es JSON: ${text.slice(0, 1000)}` };
+		}
+		if (body.result == null) {
+			return { ...common, ok: false, body, detail: JSON.stringify(body, null, 2) };
+		}
+		return { ...common, ok: true, body, detail: body.message };
+	} catch (e) {
+		return { ...base, ok: false, fetchMs: Date.now() - start, detail: `Fetch falló: ${(e as Error)?.message ?? e}` };
+	}
+}
+
+interface NeonEndpoint {
+	id: string;
+	branch_id: string;
+	current_state: string;
+	last_active?: string;
+}
+interface NeonOperation {
+	endpoint_id?: string;
+	action: string;
+	status: string;
+	created_at: string;
+	total_duration_ms?: number;
+}
+
+/** Estado de las computes de Neon por ambiente (vía API). Nunca lanza. */
+async function getNeonInfo(env: Env, targets: Target[]): Promise<Record<string, NeonComputeInfo>> {
+	const out: Record<string, NeonComputeInfo> = {};
+	if (!env.NEON_API_KEY || !env.NEON_PROJECT_ID) {
+		for (const t of targets) out[t.environment] = { error: 'NEON_API_KEY / NEON_PROJECT_ID no configurados' };
+		return out;
+	}
+	try {
+		const headers = { Authorization: `Bearer ${env.NEON_API_KEY}`, Accept: 'application/json' };
+		const api = `https://console.neon.tech/api/v2/projects/${env.NEON_PROJECT_ID}`;
+		const [epRes, opRes] = await Promise.all([
+			fetch(`${api}/endpoints`, { headers }),
+			fetch(`${api}/operations?limit=100`, { headers }),
+		]);
+		if (!epRes.ok || !opRes.ok) throw new Error(`Neon API HTTP ${epRes.status}/${opRes.status}`);
+		const endpoints = ((await epRes.json()) as { endpoints: NeonEndpoint[] }).endpoints;
+		const operations = ((await opRes.json()) as { operations: NeonOperation[] }).operations;
+
+		for (const t of targets) {
+			const ep = endpoints.find((e) => e.branch_id === t.neonBranchId);
+			if (!ep) {
+				out[t.environment] = { error: 'endpoint no encontrado para el branch' };
+				continue;
+			}
+			const ops = operations
+				.filter((o) => o.endpoint_id === ep.id)
+				.sort((a, b) => b.created_at.localeCompare(a.created_at));
+			const start = ops.find((o) => o.action === 'start_compute');
+			const suspend = ops.find((o) => o.action === 'suspend_compute');
+			out[t.environment] = {
+				state: ep.current_state,
+				lastActive: ep.last_active,
+				lastStartAt: start?.created_at,
+				lastStartMs: start?.total_duration_ms,
+				lastSuspendAt: suspend?.created_at,
+			};
+		}
+	} catch (e) {
+		for (const t of targets) out[t.environment] = { error: (e as Error)?.message ?? String(e) };
+	}
+	return out;
+}
+
+async function handleError(env: Env, cron: string, all: CheckResult[], failed: CheckResult[]): Promise<void> {
+	console.error(`${nowAR()} > cron failed (${failed.map((f) => f.target.environment).join(' + ')})`);
+	const neon = await getNeonInfo(env, all.map((r) => r.target));
+	const { subject, html } = buildEmail({ cron, neonProjectId: env.NEON_PROJECT_ID, all, failed, neon });
+
 	const resend = new Resend(env.RESEND_KEY);
 	const { error } = await resend.emails.send({
 		from: 'Alertas Sistemas: qmp <alerts@robot.ezegatica.com>',
 		to: 'Eze <qmp@ezegatica.com>',
-		subject: `Base de datos de QMP caída (${environment})`,
-		html: `
-		<p>La pegada de hank (healthy) tiró error para el ambiente ${environment}</p>
-		<p><pre>${message}</pre></p>
-		<hr>
-		<a href="https://dash.cloudflare.com/c0d489e9d849b2347d806c2556279c9c/ezegatica.com">Link a Cloudflare</a> |
-		<a href="${environment === 'production' ? 'https://supabase.com/dashboard/project/harbmctzkgwzpxyhsdiq' : 'https://supabase.com/dashboard/project/wyjqygsjfhobfflgvksh'}">Link a Supabase</a> |
-		<a href="https://vercel.com/gati/qmp">Link a Vercel</a> |
-		<a href="${environment === 'production' ? 'https://qmp.ezegatica.com/app' : 'https://qmp.preview.ezegatica.com'}">Link a Que me Pongo</a>
-		`,
+		subject,
+		html,
 	});
 	if (error) {
-		console.error(`${new Date().toLocaleString('es-AR')} > Error al enviar el mail: ${error}`);
+		console.error(`${nowAR()} > Error al enviar el mail: ${JSON.stringify(error)}`);
 	}
 }
