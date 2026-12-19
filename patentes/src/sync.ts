@@ -3,6 +3,8 @@ export interface PatenteRow {
 	item_id: string;
 	patente: string;
 	country: string | null;
+	car_make?: string | null;
+	car_model?: string | null;
 	lat: number;
 	lon: number;
 	date: string;
@@ -14,6 +16,8 @@ export interface IncomingPatenteItem {
 	id: string;
 	patente: string;
 	country?: string | null;
+	carMake?: string | null;
+	carModel?: string | null;
 	lat: number;
 	lon: number;
 	date: string;
@@ -29,6 +33,8 @@ export interface SyncItemOutput {
 	id: string;
 	patente: string;
 	country: string | null;
+	carMake: string | null;
+	carModel: string | null;
 	lat: number;
 	lon: number;
 	date: string;
@@ -39,6 +45,8 @@ export interface UpsertRecord {
 	item_id: string;
 	patente: string;
 	country: string | null;
+	car_make: string | null;
+	car_model: string | null;
 	lat: number;
 	lon: number;
 	date: string;
@@ -94,11 +102,21 @@ export function sanitizeIncomingItems(rawItems: unknown, nowIso: string): Incomi
 			typeof obj.country === 'string' && obj.country.trim()
 				? obj.country.trim().slice(0, 120)
 				: null;
+		const carMake =
+			typeof obj.carMake === 'string' && obj.carMake.trim()
+				? obj.carMake.trim().slice(0, 80)
+				: null;
+		const carModel =
+			typeof obj.carModel === 'string' && obj.carModel.trim()
+				? obj.carModel.trim().slice(0, 80)
+				: null;
 
 		sanitized.push({
 			id,
 			patente,
 			country,
+			carMake,
+			carModel,
 			lat,
 			lon,
 			date: dateParsed.iso,
@@ -152,6 +170,8 @@ export function mergeSyncState(
 			item_id: row.item_id,
 			patente: row.patente,
 			country: row.country ?? null,
+			car_make: row.car_make ?? null,
+			car_model: row.car_model ?? null,
 			lat: row.lat,
 			lon: row.lon,
 			date: row.date,
@@ -187,6 +207,8 @@ export function mergeSyncState(
 				item_id: item.id,
 				patente: item.patente,
 				country: item.country ?? null,
+				car_make: item.carMake ?? null,
+				car_model: item.carModel ?? null,
 				lat: item.lat,
 				lon: item.lon,
 				date: item.date,
@@ -207,6 +229,8 @@ export function mergeSyncState(
 				item_id: item.id,
 				patente: item.patente,
 				country: item.country ?? existing.country,
+				car_make: item.carMake ?? existing.car_make,
+				car_model: item.carModel ?? existing.car_model,
 				lat: item.lat,
 				lon: item.lon,
 				date: item.date,
@@ -215,13 +239,24 @@ export function mergeSyncState(
 			});
 			dirtyIds.add(item.id);
 			updated++;
-		} else if (!existing.country && item.country && !existing.deleted_at) {
-			state.set(item.id, {
-				...existing,
-				country: item.country,
-			});
-			dirtyIds.add(item.id);
-			updated++;
+		} else if (!existing.deleted_at) {
+			const backfillCountry = !existing.country && item.country ? item.country : existing.country;
+			const backfillMake = !existing.car_make && item.carMake ? item.carMake : existing.car_make;
+			const backfillModel = !existing.car_model && item.carModel ? item.carModel : existing.car_model;
+			if (
+				backfillCountry !== existing.country ||
+				backfillMake !== existing.car_make ||
+				backfillModel !== existing.car_model
+			) {
+				state.set(item.id, {
+					...existing,
+					country: backfillCountry,
+					car_make: backfillMake,
+					car_model: backfillModel,
+				});
+				dirtyIds.add(item.id);
+				updated++;
+			}
 		}
 	}
 
@@ -251,6 +286,8 @@ export function mergeSyncState(
 			id: r.item_id,
 			patente: r.patente,
 			country: r.country,
+			carMake: r.car_make,
+			carModel: r.car_model,
 			lat: r.lat,
 			lon: r.lon,
 			date: r.date,

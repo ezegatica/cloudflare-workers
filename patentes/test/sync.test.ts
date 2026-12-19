@@ -195,4 +195,115 @@ describe('saul sync engine', () => {
 		const huge = Array.from({ length: 5001 }, () => ({}));
 		expect(() => sanitizeIncomingItems(huge, NOW)).toThrow('max 5000');
 	});
+
+	it('sanitizes, persists, updates, and backfills carMake and carModel', () => {
+		const incoming = sanitizeIncomingItems(
+			[
+				{
+					id: 'car-1',
+					patente: 'C013CYA',
+					country: 'CONFEDERACIÓN SUIZA',
+					carMake: '  Chevrolet  ',
+					carModel: '  Cruze  ',
+					lat: -34.6,
+					lon: -58.4,
+					date: '2026-01-01T10:00:00.000Z',
+				},
+				{
+					id: 'car-2',
+					patente: 'D001BGA',
+					country: 'REINO DE ESPAÑA',
+					carMake: '   ',
+					carModel: 'A'.repeat(120),
+					lat: -34.61,
+					lon: -58.41,
+					date: '2026-01-01T11:00:00.000Z',
+				},
+			],
+			NOW
+		);
+
+		expect(incoming[0].carMake).toBe('Chevrolet');
+		expect(incoming[0].carModel).toBe('Cruze');
+		expect(incoming[1].carMake).toBeNull();
+		expect(incoming[1].carModel).toHaveLength(80);
+
+		const created = mergeSyncState([], incoming, [], NOW);
+		expect(created.activeItems[0].carMake).toBe('Chevrolet');
+		expect(created.activeItems[0].carModel).toBe('Cruze');
+
+		// LWW update preserves existing carMake/carModel if incoming omits them
+		const existing: PatenteRow[] = [
+			{
+				user_id: 'u1',
+				item_id: 'car-1',
+				patente: 'C013CYA',
+				country: 'CONFEDERACIÓN SUIZA',
+				car_make: 'Chevrolet',
+				car_model: 'Cruze',
+				lat: -34.6,
+				lon: -58.4,
+				date: '2026-01-01T10:00:00.000Z',
+				updated_at: '2026-01-02T10:00:00.000Z',
+				deleted_at: null,
+			},
+		];
+		const updated = mergeSyncState(
+			existing,
+			[
+				{
+					id: 'car-1',
+					patente: 'C013CYA',
+					country: 'CONFEDERACIÓN SUIZA',
+					lat: -34.62,
+					lon: -58.42,
+					date: '2026-01-01T10:00:00.000Z',
+					updatedAt: '2026-01-03T10:00:00.000Z',
+				},
+			],
+			[],
+			NOW
+		);
+		expect(updated.changed).toBe(true);
+		expect(updated.activeItems[0].carMake).toBe('Chevrolet');
+		expect(updated.activeItems[0].carModel).toBe('Cruze');
+
+		// Backfills missing carMake/carModel on older rows even with older timestamp
+		const missingCarRow: PatenteRow[] = [
+			{
+				user_id: 'u1',
+				item_id: 'car-3',
+				patente: 'D001BGA',
+				country: 'REINO DE ESPAÑA',
+				car_make: null,
+				car_model: null,
+				lat: -34.6,
+				lon: -58.4,
+				date: '2026-01-01T10:00:00.000Z',
+				updated_at: '2026-01-05T10:00:00.000Z',
+				deleted_at: null,
+			},
+		];
+		const backfilled = mergeSyncState(
+			missingCarRow,
+			[
+				{
+					id: 'car-3',
+					patente: 'D001BGA',
+					country: 'REINO DE ESPAÑA',
+					carMake: 'Toyota',
+					carModel: 'Corolla',
+					lat: -34.6,
+					lon: -58.4,
+					date: '2026-01-01T10:00:00.000Z',
+					updatedAt: '2026-01-01T10:00:00.000Z',
+				},
+			],
+			[],
+			NOW
+		);
+		expect(backfilled.changed).toBe(true);
+		expect(backfilled.activeItems[0].carMake).toBe('Toyota');
+		expect(backfilled.activeItems[0].carModel).toBe('Corolla');
+	});
 });

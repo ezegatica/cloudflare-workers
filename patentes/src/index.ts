@@ -101,11 +101,13 @@ export default {
 				}
 				const statements: D1PreparedStatement[] = merged.upserts.map((u) =>
 					env.PATENTES_DB.prepare(
-						`INSERT INTO patentes_items (user_id, item_id, patente, country, lat, lon, date, updated_at, deleted_at)
-						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+						`INSERT INTO patentes_items (user_id, item_id, patente, country, car_make, car_model, lat, lon, date, updated_at, deleted_at)
+						 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 						 ON CONFLICT(user_id, item_id) DO UPDATE SET
 						   patente = excluded.patente,
 						   country = excluded.country,
+						   car_make = excluded.car_make,
+						   car_model = excluded.car_model,
 						   lat = excluded.lat,
 						   lon = excluded.lon,
 						   date = excluded.date,
@@ -116,6 +118,8 @@ export default {
 						u.item_id,
 						u.patente,
 						u.country,
+						u.car_make,
+						u.car_model,
 						u.lat,
 						u.lon,
 						u.date,
