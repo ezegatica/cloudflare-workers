@@ -1,0 +1,29 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "qmp"
+main = "src/index.ts"
+compatibility_date = "2025-05-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+preview_urls = false
+
+routes = [
+  { pattern = "skyler.eze.net.ar", custom_domain = true }
+]
+
+[triggers]
+crons = ["0 * * * *"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[vars]
+SSO_APP_NAME = "dashboard"
+QMP_API_URL = "https://qmp.ezegatica.com"
+QMP_PREVIEW_API_URL = "https://qmp.preview.ezegatica.com"
+
+[[services]]
+binding = "AUTH"
+service = "auth-2"
