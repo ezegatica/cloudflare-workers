@@ -1,4 +1,4 @@
-const ALLOWED_METHODS = 'GET, POST, OPTIONS';
+const ALLOWED_METHODS = 'GET, POST, DELETE, OPTIONS';
 const DEFAULT_HEADERS = 'Content-Type, Authorization, Accept';
 
 export function isAllowedOrigin(origin: string): boolean {
