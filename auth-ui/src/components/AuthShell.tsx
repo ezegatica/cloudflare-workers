@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { AsciiBackground } from './AsciiBackground';
 
 interface AuthShellProps {
@@ -64,6 +65,15 @@ export function AuthShell({
 					{children}
 				</div>
 				{footer && <div className="mt-6 text-center text-sm text-white/80">{footer}</div>}
+				<div className="mt-6 flex items-center justify-center gap-2 text-xs text-white/60">
+					<Link to="/privacidad" className="underline-offset-4 transition hover:text-white/90 hover:underline">
+						Política de privacidad
+					</Link>
+					<span aria-hidden="true">·</span>
+					<Link to="/terminos" className="underline-offset-4 transition hover:text-white/90 hover:underline">
+						Condiciones de servicio
+					</Link>
+				</div>
 			</div>
 		</div>
 	);
