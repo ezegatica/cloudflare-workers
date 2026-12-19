@@ -195,6 +195,54 @@ const BRAND_ORIGIN_ISO2: Record<string, string> = {
 };
 
 const ALL_CONTINENTS = new Set(['América', 'Europa', 'Asia', 'África', 'Oceanía']);
+const ALL_CATEGORIES = new Set(['D', 'C', 'I', 'A', 'M']);
+export const MERCOSUR_CODES = ['AM', 'CM', 'DD', 'AL'];
+export const ARGENTINE_MADE_MODELS = new Set([
+	'cruze',
+	'cronos',
+	'hilux',
+	'sw4',
+	'amarok',
+	'taos',
+	'ranger',
+	'208',
+	'partner',
+	'berlingo',
+	'kangoo',
+	'sandero',
+	'sandero stepway',
+	'logan',
+	'alaskan',
+	'frontier',
+	'tracker',
+	'hiace',
+	'sprinter',
+	'vito',
+	'tito',
+	'tita',
+	'siena',
+	'grand siena',
+	'palio',
+	'focus',
+	'suran',
+	'fluence',
+]);
+
+function getArgentinaDateParts(iso: string): { dateKey: string; hour: number } | null {
+	const ms = Date.parse(iso);
+	if (!Number.isFinite(ms)) return null;
+	// Argentina is UTC-3 year-round (no DST)
+	const ar = new Date(ms - 3 * 3600 * 1000);
+	const y = ar.getUTCFullYear();
+	const m = String(ar.getUTCMonth() + 1).padStart(2, '0');
+	const d = String(ar.getUTCDate()).padStart(2, '0');
+	return { dateKey: `${y}-${m}-${d}`, hour: ar.getUTCHours() };
+}
+
+function isArgentineMadeModel(carModel: string | null | undefined): boolean {
+	if (!carModel) return false;
+	return ARGENTINE_MADE_MODELS.has(carModel.trim().toLowerCase());
+}
 
 export function isOrgCode(code: string): boolean {
 	const clean = String(code || '').trim().toUpperCase();
@@ -250,6 +298,10 @@ export function computeBacktrackedAchievements(items: AchievementItemInput[]): B
 	const unlocked = new Map<string, string>();
 	const seenPlates = new Set<string>();
 	const seenContinents = new Set<string>();
+	const seenCountries = new Set<string>();
+	const seenEuropeanCountries = new Set<string>();
+	const seenCategories = new Set<string>();
+	const capturesPerDay = new Map<string, number>();
 
 	const record = (id: string, date: string) => {
 		if (!unlocked.has(id)) {
@@ -277,14 +329,51 @@ export function computeBacktrackedAchievements(items: AchievementItemInput[]): B
 		} else {
 			seenPlates.add(plate);
 		}
-		if (code && COUNTRY_META[code]?.continent) {
-			seenContinents.add(COUNTRY_META[code].continent!);
-			if (seenContinents.size >= ALL_CONTINENTS.size) {
-				record('vuelta', ts);
+		if (plate.length === 7 && ALL_CATEGORIES.has(plate.charAt(0))) {
+			seenCategories.add(plate.charAt(0));
+			if (seenCategories.size >= ALL_CATEGORIES.size) {
+				record('fullhouse', ts);
+			}
+		}
+		if (code && COUNTRY_META[code]) {
+			const meta = COUNTRY_META[code];
+			if (!isOrgCode(code)) {
+				seenCountries.add(code);
+				if (seenCountries.size >= 10) record('hito_turista', ts);
+				if (seenCountries.size >= 25) record('hito_consul', ts);
+				if (seenCountries.size >= 50) record('hito_canciller', ts);
+				if (meta.continent === 'Europa') {
+					seenEuropeanCountries.add(code);
+					if (seenEuropeanCountries.size >= 10) record('eurotrip', ts);
+				}
+			}
+			if (MERCOSUR_CODES.every((c) => seenCountries.has(c))) {
+				record('mercosur', ts);
+			}
+			if (meta.continent) {
+				seenContinents.add(meta.continent);
+				if (seenContinents.size >= ALL_CONTINENTS.size) {
+					record('vuelta', ts);
+				}
 			}
 		}
 		if (isPatriotMatch(code, item.carMake)) {
 			record('patriota', ts);
+		}
+		if (isArgentineMadeModel(item.carModel)) {
+			record('industria_nacional', ts);
+		}
+
+		const arParts = getArgentinaDateParts(ts);
+		if (arParts) {
+			if (arParts.hour >= 0 && arParts.hour < 6) {
+				record('buho', ts);
+			}
+			const nextCount = (capturesPerDay.get(arParts.dateKey) || 0) + 1;
+			capturesPerDay.set(arParts.dateKey, nextCount);
+			if (nextCount >= 3) {
+				record('cumbre_express', ts);
+			}
 		}
 	}
 

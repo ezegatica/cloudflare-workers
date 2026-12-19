@@ -60,4 +60,35 @@ describe('server achievements & invite codes', () => {
 			points: 58,
 		});
 	});
+
+	it('backtracks mercosur, eurotrip, fullhouse, buho, cumbre_express, industria_nacional, and milestones', () => {
+		const euroCodes = ['AC', 'AI', 'AK', 'AN', 'AP', 'AW', 'AY', 'BE', 'BF', 'BG']; // 10 European countries
+		const items = [
+			// 10 European countries (first 3 on same AR day -> cumbre_express on 3rd!)
+			...euroCodes.map((c, idx) => ({
+				patente: `${['D', 'C', 'I', 'A', 'M'][idx % 5]}00${idx}${c}X`,
+				// 04:00Z = 01:00 ART -> buho on first item
+				date: idx < 3
+					? `2026-07-01T0${4 + idx}:00:00.000Z`
+					: `2026-07-0${idx}T15:00:00.000Z`,
+				...(idx === 0 ? { carMake: 'Chevrolet', carModel: 'Cruze' } : {}),
+			})),
+			// Mercosur: AM (BR), CM (PY), DD (UY), AL (BO)
+			{ patente: 'D011AMX', date: '2026-08-01T15:00:00.000Z' },
+			{ patente: 'D012CMX', date: '2026-08-02T15:00:00.000Z' },
+			{ patente: 'D013DDX', date: '2026-08-03T15:00:00.000Z' },
+			{ patente: 'D014ALX', date: '2026-08-04T15:00:00.000Z' },
+		];
+
+		const map = new Map(computeBacktrackedAchievements(items).map((r) => [r.achievementId, r.unlockedAt]));
+		expect(map.get('buho')).toBe('2026-07-01T04:00:00.000Z');
+		expect(map.get('industria_nacional')).toBe('2026-07-01T04:00:00.000Z');
+		expect(map.get('cumbre_express')).toBe('2026-07-01T06:00:00.000Z');
+		expect(map.get('fullhouse')).toBe('2026-07-04T15:00:00.000Z');
+		expect(map.get('eurotrip')).toBe('2026-07-09T15:00:00.000Z');
+		expect(map.get('hito_turista')).toBe('2026-07-09T15:00:00.000Z');
+		expect(map.get('mercosur')).toBe('2026-08-04T15:00:00.000Z');
+		expect(map.has('hito_consul')).toBe(false);
+		expect(map.has('hito_canciller')).toBe(false);
+	});
 });

@@ -723,7 +723,7 @@ export default {
 						role: membership.role,
 					},
 					leaderboard,
-					activity: activityEvents.slice(0, 25),
+					activity: activityEvents.slice(0, 5),
 					pendingInvites: (pendingInvites || []).map((i) => ({
 						id: i.id,
 						email: i.email_lower,
