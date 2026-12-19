@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { recordAuthEvent } from './stats.handler';
 import {
 	decryptSecret,
 	getJWKS,
@@ -313,6 +314,8 @@ export async function handleAuthRoute(
 		)
 			.bind(id, email, hashedPassword, displayName, now)
 			.run();
+
+		await recordAuthEvent(env, { userId: id, eventType: 'register', appId });
 
 		const rawToken = randomToken(32);
 		const tokenHash = await sha256Hex(rawToken);
@@ -785,6 +788,11 @@ export async function handleAuthRoute(
 					now
 				)
 				.run();
+			await recordAuthEvent(env, {
+				userId: id,
+				eventType: 'register',
+				appId: parsedState.appId || null,
+			});
 			user = (await getUserById(env, id))!;
 		}
 

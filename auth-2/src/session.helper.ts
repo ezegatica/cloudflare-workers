@@ -6,6 +6,7 @@ import {
 	verifyRS256Token,
 } from './crypto';
 import { assertSameOriginOrAllowed, getBearerToken, parseCookies } from './http';
+import { recordAuthEvent } from './stats.handler';
 import type { AppEnvironmentRow, AppRow, PublicAppConfig, UserRow } from './types';
 import { parseAllowedRedirectUrls, toPublicApp } from './types';
 
@@ -239,6 +240,12 @@ export async function createSessionToken(
 		)
 		.run();
 
+	await recordAuthEvent(env, {
+		userId: user.id,
+		eventType: type === 'sso_session' ? 'sso_session' : 'token_refresh',
+		appId: meta?.appId || null,
+	});
+
 	if (type === 'sso_session') {
 		const jwt = await signAccessToken(env, publicUser, jti, '90d');
 		return { token: jwt, jti, expiresAt };
@@ -281,6 +288,12 @@ export async function createAuthCodeRedirect(params: {
 			expiresAt
 		)
 		.run();
+
+	await recordAuthEvent(params.env, {
+		userId: params.user.id,
+		eventType: 'oauth_grant',
+		appId: params.app.id,
+	});
 
 	const url = new URL(params.redirectUri);
 	url.searchParams.set('code', code);

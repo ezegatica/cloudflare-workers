@@ -9,6 +9,7 @@ import migration0004 from '../migrations/0004_app_environments_and_user_status.s
 import migration0005 from '../migrations/0005_user_groups_and_env_whitelist.sql?raw';
 import migration0006 from '../migrations/0006_login_url_and_api_keys.sql?raw';
 import migration0007 from '../migrations/0007_token_app_and_parent.sql?raw';
+import migration0008 from '../migrations/0008_auth_events.sql?raw';
 
 async function runSqlStatements(sql: string) {
 	const cleaned = sql
@@ -83,6 +84,7 @@ describe('auth-2 SSO Worker', () => {
 		await runSqlStatements(migration0005);
 		await runSqlStatements(migration0006);
 		await runSqlStatements(migration0007);
+		await runSqlStatements(migration0008);
 	});
 
 	afterAll(() => {
@@ -991,5 +993,37 @@ describe('auth-2 SSO Worker', () => {
 		});
 		expect(validateChild.status).toBe(200);
 		expect(((await validateChild.json()) as { valid: boolean }).valid).toBe(false);
+	});
+
+	it('protects /api/stats strictly for admins and returns daily/monthly/app analytics', async () => {
+		// Unauthenticated -> 401
+		const unauthRes = await SELF.fetch('https://sso.eze.net.ar/api/stats?range=30d');
+		expect(unauthRes.status).toBe(401);
+
+		// Login as seeded admin
+		const loginRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'root-admin@example.com', password: 'UserPass1234' }),
+		});
+		expect(loginRes.status).toBe(200);
+		const ssoCookie = (loginRes.headers.get('Set-Cookie') || '').split(';')[0];
+
+		const statsRes = await SELF.fetch('https://sso.eze.net.ar/api/stats?range=7d', {
+			headers: { Cookie: ssoCookie },
+		});
+		expect(statsRes.status).toBe(200);
+		const data = (await statsRes.json()) as {
+			range: string;
+			summary: { totalUsers: number; mau30d: number };
+			daily: unknown[];
+			monthly: unknown[];
+			byApp: unknown[];
+		};
+		expect(data.range).toBe('7d');
+		expect(data.summary.totalUsers).toBeGreaterThanOrEqual(1);
+		expect(data.daily.length).toBe(7);
+		expect(data.monthly.length).toBe(12);
+		expect(Array.isArray(data.byApp)).toBe(true);
 	});
 });

@@ -8,6 +8,7 @@ import { runCleanupCron } from './cron';
 import { errorResponse, handleOptions, jsonResponse } from './http';
 import { verifyApiKey, verifySessionJwt } from './session.helper';
 import { handleGroupsRoute } from './groups.handler';
+import { handleStatsRoute } from './stats.handler';
 import { handleUsersRoute } from './users.handler';
 import type { PublicUser } from './types';
 
@@ -50,6 +51,10 @@ export default class AuthWorker extends WorkerEntrypoint<Env> {
 
 		if (pathname.startsWith('/api/api-keys')) {
 			return handleApiKeysRoute(request, this.env, pathname);
+		}
+
+		if (pathname.startsWith('/api/stats')) {
+			return handleStatsRoute(request, this.env, pathname);
 		}
 
 		if (
