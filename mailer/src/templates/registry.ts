@@ -35,6 +35,12 @@ export interface TemplateParamsMap {
 
 export type TemplateId = keyof TemplateParamsMap;
 
+export interface TemplateVersionHandler<P> {
+  render: (params: P) => { subject: string; html: string };
+  normalizeParams?: (params: P, nowMs: number) => P;
+  redactParams?: (params: P) => P;
+}
+
 export interface TemplateDefinition<T extends TemplateId = TemplateId> {
   id: T;
   name: string;
@@ -43,8 +49,8 @@ export interface TemplateDefinition<T extends TemplateId = TemplateId> {
   defaultPreviewMode: PreviewMode;
   sensitive: boolean;
   allowRetry: boolean;
-  render: (params: TemplateParamsMap[T]) => { subject: string; html: string };
-  redactParams?: (params: TemplateParamsMap[T]) => TemplateParamsMap[T];
+  latestVersion: number;
+  versions: Record<number, TemplateVersionHandler<TemplateParamsMap[T]>>;
   sampleVariants: Record<string, { label: string; params: TemplateParamsMap[T] }>;
 }
 
@@ -57,8 +63,13 @@ export const TEMPLATES: { [K in TemplateId]: TemplateDefinition<K> } = {
     defaultPreviewMode: 'sink',
     sensitive: true,
     allowRetry: false,
-    render: renderAuthVerifyEmail,
-    redactParams: redactAuthVerifyEmailParams,
+    latestVersion: 1,
+    versions: {
+      1: {
+        render: renderAuthVerifyEmail,
+        redactParams: redactAuthVerifyEmailParams,
+      },
+    },
     sampleVariants: authVerifyEmailSamples,
   },
   'auth-reset-password': {
@@ -69,8 +80,13 @@ export const TEMPLATES: { [K in TemplateId]: TemplateDefinition<K> } = {
     defaultPreviewMode: 'sink',
     sensitive: true,
     allowRetry: false,
-    render: renderAuthResetPassword,
-    redactParams: redactAuthResetPasswordParams,
+    latestVersion: 1,
+    versions: {
+      1: {
+        render: renderAuthResetPassword,
+        redactParams: redactAuthResetPasswordParams,
+      },
+    },
     sampleVariants: authResetPasswordSamples,
   },
   'healthy-qmp-alert': {
@@ -81,7 +97,16 @@ export const TEMPLATES: { [K in TemplateId]: TemplateDefinition<K> } = {
     defaultPreviewMode: 'redirect',
     sensitive: false,
     allowRetry: true,
-    render: renderHealthyQmpAlert,
+    latestVersion: 1,
+    versions: {
+      1: {
+        render: renderHealthyQmpAlert,
+        normalizeParams: (params, nowMs) => ({
+          ...params,
+          checkedAtIso: params.checkedAtIso ?? new Date(nowMs).toISOString(),
+        }),
+      },
+    },
     sampleVariants: healthyQmpAlertSamples,
   },
   'spotify-token-alert': {
@@ -92,7 +117,12 @@ export const TEMPLATES: { [K in TemplateId]: TemplateDefinition<K> } = {
     defaultPreviewMode: 'redirect',
     sensitive: false,
     allowRetry: true,
-    render: renderSpotifyTokenAlert,
+    latestVersion: 1,
+    versions: {
+      1: {
+        render: renderSpotifyTokenAlert,
+      },
+    },
     sampleVariants: spotifyTokenAlertSamples,
   },
 };
@@ -101,42 +131,71 @@ export function isValidTemplateId(value: string): value is TemplateId {
   return Object.prototype.hasOwnProperty.call(TEMPLATES, value);
 }
 
+export function getTemplateVersions(templateId: TemplateId): number[] {
+  return Object.keys(TEMPLATES[templateId].versions)
+    .map((k) => Number.parseInt(k, 10))
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
+}
+
+export function isValidTemplateVersion(
+  templateId: TemplateId,
+  version: number
+): boolean {
+  return Object.prototype.hasOwnProperty.call(
+    TEMPLATES[templateId].versions,
+    version
+  );
+}
+
 export interface RenderedTemplate {
+  version: number;
   subject: string;
   html: string;
   text: string;
   persistedParamsJson: string;
-  persistedHtml: string;
-  persistedText: string;
+}
+
+export function renderTemplateVersion<T extends TemplateId>(
+  templateId: T,
+  version: number,
+  params: TemplateParamsMap[T],
+  nowMs = Date.now()
+): RenderedTemplate {
+  const def = TEMPLATES[templateId];
+  const handler = def.versions[version];
+  if (!handler) {
+    throw new Error(`Unknown version v${version} for template "${templateId}"`);
+  }
+
+  const normalizedParams = handler.normalizeParams
+    ? handler.normalizeParams(params, nowMs)
+    : params;
+  const { subject, html } = handler.render(normalizedParams);
+  const text = htmlToPlainText(html);
+
+  const persistedParams = handler.redactParams
+    ? handler.redactParams(normalizedParams)
+    : normalizedParams;
+
+  return {
+    version,
+    subject,
+    html,
+    text,
+    persistedParamsJson: JSON.stringify(persistedParams),
+  };
 }
 
 export function renderTemplate<T extends TemplateId>(
   templateId: T,
-  params: TemplateParamsMap[T]
+  params: TemplateParamsMap[T],
+  nowMs = Date.now()
 ): RenderedTemplate {
-  const def = TEMPLATES[templateId];
-  const { subject, html } = def.render(params);
-  const text = htmlToPlainText(html);
-
-  if (def.redactParams) {
-    const redactedParams = def.redactParams(params);
-    const redactedRendered = def.render(redactedParams);
-    return {
-      subject,
-      html,
-      text,
-      persistedParamsJson: JSON.stringify(redactedParams),
-      persistedHtml: redactedRendered.html,
-      persistedText: htmlToPlainText(redactedRendered.html),
-    };
-  }
-
-  return {
-    subject,
-    html,
-    text,
-    persistedParamsJson: JSON.stringify(params),
-    persistedHtml: html,
-    persistedText: text,
-  };
+  return renderTemplateVersion(
+    templateId,
+    TEMPLATES[templateId].latestVersion,
+    params,
+    nowMs
+  );
 }

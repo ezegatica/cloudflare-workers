@@ -10,6 +10,7 @@ interface Env {
 	MAILER: {
 		send(input: {
 			template: string;
+			templateVersion: number;
 			params: Record<string, unknown>;
 			to: string | string[];
 			sender?: string;

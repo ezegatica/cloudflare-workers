@@ -153,6 +153,7 @@ async function handleError(env: Env, cron: string, all: CheckResult[], failed: C
 
 	const mailRes = await env.MAILER.send({
 		template: 'healthy-qmp-alert',
+		templateVersion: 1,
 		sender: 'alerts-qmp',
 		sourceApp: 'healthy',
 		environment: env.APP_ENV === 'preview' ? 'preview' : 'production',

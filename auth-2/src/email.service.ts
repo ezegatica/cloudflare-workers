@@ -29,6 +29,7 @@ export async function sendVerificationEmail(
 ): Promise<{ sent: boolean; error?: string }> {
 	const res = await env.MAILER.send({
 		template: 'auth-verify-email',
+		templateVersion: 1,
 		sender: 'no-reply-auth',
 		sourceApp: 'auth-2',
 		environment: getEnvironment(env),
@@ -55,6 +56,7 @@ export async function sendPasswordResetEmail(
 ): Promise<{ sent: boolean; error?: string }> {
 	const res = await env.MAILER.send({
 		template: 'auth-reset-password',
+		templateVersion: 1,
 		sender: 'no-reply-auth',
 		sourceApp: 'auth-2',
 		environment: getEnvironment(env),

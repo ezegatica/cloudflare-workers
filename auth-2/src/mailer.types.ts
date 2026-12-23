@@ -1,5 +1,6 @@
 export interface MailerSendInput {
 	template: string;
+	templateVersion: number;
 	params: Record<string, unknown>;
 	to: string | string[];
 	sender?: string;

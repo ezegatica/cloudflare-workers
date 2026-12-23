@@ -9,8 +9,10 @@ import {
   type SenderId,
 } from './senders';
 import {
+  getTemplateVersions,
   isValidTemplateId,
-  renderTemplate,
+  isValidTemplateVersion,
+  renderTemplateVersion,
   TEMPLATES,
   type ModeOverride,
   type PreviewMode,
@@ -22,7 +24,6 @@ export interface Env {
   MAILER_DB: D1Database;
   RESEND_KEY?: string;
   INTERCEPT_REDIRECT_TO?: string;
-  RETENTION_DAYS?: string;
   ENABLE_LOCAL_PREVIEW?: string;
 }
 
@@ -30,6 +31,7 @@ export type EmailLogStatus = 'sent' | 'failed' | 'intercepted' | 'redirected';
 
 export interface SendEmailInput<T extends TemplateId = TemplateId> {
   template: T;
+  templateVersion: number;
   params: TemplateParamsMap[T];
   to: string | string[];
   sender?: SenderId;
@@ -63,6 +65,7 @@ export interface EmailLogSummary {
   sourceApp: string;
   environment: string;
   templateId: string;
+  templateVersion: number;
   senderId: string;
   fromAddress: string;
   originalTo: string;
@@ -102,6 +105,7 @@ interface EmailLogRow {
   source_app: string;
   environment: string;
   template_id: string;
+  template_version: number;
   sender_id: string;
   from_address: string;
   original_to: string;
@@ -133,6 +137,7 @@ function rowToSummary(row: EmailLogRow): EmailLogSummary {
     sourceApp: row.source_app,
     environment: row.environment,
     templateId: row.template_id,
+    templateVersion: row.template_version ?? 1,
     senderId: row.sender_id,
     fromAddress: row.from_address,
     originalTo: row.original_to,
@@ -168,27 +173,6 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
     return new Response('Not Found', { status: 404 });
   }
 
-  async scheduled(_controller: ScheduledController): Promise<void> {
-    const retentionDays = Math.max(
-      7,
-      Number.parseInt(this.env.RETENTION_DAYS || '90', 10) || 90
-    );
-    const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-    const result = await this.env.MAILER_DB.prepare(
-      'UPDATE email_logs SET html_body = NULL, text_body = NULL WHERE created_at < ? AND (html_body IS NOT NULL OR text_body IS NOT NULL)'
-    )
-      .bind(cutoffMs)
-      .run();
-
-    console.log(
-      JSON.stringify({
-        event: 'mailer_retention_prune',
-        retentionDays,
-        updatedRows: result.meta?.changes ?? 0,
-      })
-    );
-  }
-
   async send<T extends TemplateId>(
     input: SendEmailInput<T>
   ): Promise<SendEmailResult> {
@@ -216,6 +200,22 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
     }
 
     const templateDef = TEMPLATES[input.template];
+    const templateVersion = input.templateVersion;
+    if (
+      typeof templateVersion !== 'number' ||
+      !Number.isInteger(templateVersion) ||
+      !isValidTemplateVersion(input.template, templateVersion)
+    ) {
+      return {
+        ok: false,
+        logId,
+        status: 'failed',
+        error: `Missing or unknown templateVersion (${String(
+          templateVersion
+        )}) for template: ${String(input.template)}`,
+      };
+    }
+
     const senderId: SenderId = input.sender ?? templateDef.defaultSender;
     if (!isValidSenderId(senderId)) {
       console.error(
@@ -240,7 +240,12 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
     }
 
     const fromAddress = resolveSenderAddress(senderId);
-    const rendered = renderTemplate(input.template, input.params);
+    const rendered = renderTemplateVersion(
+      input.template,
+      templateVersion,
+      input.params,
+      now
+    );
 
     const overrideRow = await this.env.MAILER_DB.prepare(
       'SELECT mode_override FROM template_settings WHERE template_id = ?'
@@ -272,10 +277,10 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
 
       await this.env.MAILER_DB.prepare(
         `INSERT INTO email_logs (
-          id, created_at, source_app, environment, template_id, sender_id, from_address,
+          id, created_at, source_app, environment, template_id, template_version, sender_id, from_address,
           original_to, actual_to, subject, params_json, html_body, text_body,
           status, resend_id, error_message, retry_of_id, allow_retry
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, ?)`
       )
         .bind(
           logId,
@@ -283,14 +288,13 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
           input.sourceApp,
           environment,
           input.template,
+          templateVersion,
           senderId,
           fromAddress,
           originalToStr,
           '(intercepted)',
           rendered.subject,
           rendered.persistedParamsJson,
-          rendered.persistedHtml,
-          rendered.persistedText,
           'intercepted',
           errorMessage,
           opts.retryOfId ?? null,
@@ -322,10 +326,10 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
         // Safe fallback to sink if redirect target is not configured
         await this.env.MAILER_DB.prepare(
           `INSERT INTO email_logs (
-            id, created_at, source_app, environment, template_id, sender_id, from_address,
+            id, created_at, source_app, environment, template_id, template_version, sender_id, from_address,
             original_to, actual_to, subject, params_json, html_body, text_body,
             status, resend_id, error_message, retry_of_id, allow_retry
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?, ?, ?)`
         )
           .bind(
             logId,
@@ -333,14 +337,13 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
             input.sourceApp,
             environment,
             input.template,
+            templateVersion,
             senderId,
             fromAddress,
             originalToStr,
             '(intercepted)',
             rendered.subject,
             rendered.persistedParamsJson,
-            rendered.persistedHtml,
-            rendered.persistedText,
             'intercepted',
             'INTERCEPT_REDIRECT_TO not configured; fell back to sink',
             opts.retryOfId ?? null,
@@ -369,10 +372,10 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
       const errorMsg = 'RESEND_KEY is not configured in mailer worker';
       await this.env.MAILER_DB.prepare(
         `INSERT INTO email_logs (
-          id, created_at, source_app, environment, template_id, sender_id, from_address,
+          id, created_at, source_app, environment, template_id, template_version, sender_id, from_address,
           original_to, actual_to, subject, params_json, html_body, text_body,
           status, resend_id, error_message, retry_of_id, allow_retry
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'failed', NULL, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'failed', NULL, ?, ?, ?)`
       )
         .bind(
           logId,
@@ -380,14 +383,13 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
           input.sourceApp,
           environment,
           input.template,
+          templateVersion,
           senderId,
           fromAddress,
           originalToStr,
           actualToStr,
           finalSubject,
           rendered.persistedParamsJson,
-          rendered.persistedHtml,
-          rendered.persistedText,
           errorMsg,
           opts.retryOfId ?? null,
           allowRetryInt
@@ -453,10 +455,10 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
 
     await this.env.MAILER_DB.prepare(
       `INSERT INTO email_logs (
-        id, created_at, source_app, environment, template_id, sender_id, from_address,
+        id, created_at, source_app, environment, template_id, template_version, sender_id, from_address,
         original_to, actual_to, subject, params_json, html_body, text_body,
         status, resend_id, error_message, retry_of_id, allow_retry
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?)`
     )
       .bind(
         logId,
@@ -464,14 +466,13 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
         input.sourceApp,
         environment,
         input.template,
+        templateVersion,
         senderId,
         fromAddress,
         originalToStr,
         actualToStr,
         finalSubject,
         rendered.persistedParamsJson,
-        rendered.persistedHtml,
-        rendered.persistedText,
         storedStatus,
         resendId,
         errorMessage,
@@ -543,7 +544,7 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
 
     const [rowsRes, countRes, metricsRes] = await Promise.all([
       this.env.MAILER_DB.prepare(
-        `SELECT id, created_at, source_app, environment, template_id, sender_id, from_address,
+        `SELECT id, created_at, source_app, environment, template_id, template_version, sender_id, from_address,
                 original_to, actual_to, subject, params_json, NULL as html_body, NULL as text_body,
                 status, delivery_status, delivery_updated_at, resend_id, error_message, retry_of_id, allow_retry
          FROM email_logs ${whereSql}
@@ -646,11 +647,39 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
       }
     }
 
+    let htmlBody = row.html_body;
+    let textBody = row.text_body;
+    const version = row.template_version ?? 1;
+
+    if (isValidTemplateId(row.template_id) && isValidTemplateVersion(row.template_id, version)) {
+      try {
+        const parsedParams = JSON.parse(row.params_json) as TemplateParamsMap[TemplateId];
+        const reRendered = renderTemplateVersion(
+          row.template_id,
+          version,
+          parsedParams,
+          row.created_at
+        );
+        htmlBody = reRendered.html;
+        textBody = reRendered.text;
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: 'mailer_rerender_failed',
+            logId: row.id,
+            templateId: row.template_id,
+            version,
+            error: err instanceof Error ? err.message : String(err),
+          })
+        );
+      }
+    }
+
     return {
       ...rowToSummary(row),
       paramsJson: row.params_json,
-      htmlBody: row.html_body,
-      textBody: row.text_body,
+      htmlBody,
+      textBody,
       resendLiveStatus,
     };
   }
@@ -712,6 +741,7 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
     return this.sendInternal(
       {
         template: row.template_id,
+        templateVersion: row.template_version ?? 1,
         params: parsedParams,
         to: recipients,
         sender: isValidSenderId(row.sender_id) ? row.sender_id : undefined,
@@ -748,6 +778,7 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
     const result = await this.sendInternal(
       {
         template: input.templateId,
+        templateVersion: def.latestVersion,
         params: sampleParams as TemplateParamsMap[typeof input.templateId],
         to: input.to,
         sourceApp: 'dashboard-test',
@@ -782,6 +813,8 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
       modeOverride: ModeOverride;
       sensitive: boolean;
       allowRetry: boolean;
+      latestVersion: number;
+      versions: number[];
       variants: Array<{ key: string; label: string }>;
     }>;
   }> {
@@ -806,6 +839,8 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
       modeOverride: overrides.get(t.id) ?? 'default',
       sensitive: t.sensitive,
       allowRetry: t.allowRetry,
+      latestVersion: t.latestVersion,
+      versions: getTemplateVersions(t.id),
       variants: Object.entries(t.sampleVariants).map(([key, v]) => ({
         key,
         label: v.label,

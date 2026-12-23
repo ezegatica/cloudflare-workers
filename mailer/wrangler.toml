@@ -11,12 +11,6 @@ enabled = true
 [observability.traces]
 enabled = true
 
-[triggers]
-crons = ["0 5 * * SUN"]
-
-[vars]
-RETENTION_DAYS = "90"
-
 [[d1_databases]]
 binding = "MAILER_DB"
 database_name = "mailer-db"

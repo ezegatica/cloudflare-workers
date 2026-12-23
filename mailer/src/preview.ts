@@ -1,7 +1,9 @@
 import { SENDERS } from './senders';
 import {
+  getTemplateVersions,
   isValidTemplateId,
-  renderTemplate,
+  isValidTemplateVersion,
+  renderTemplateVersion,
   TEMPLATES,
   type TemplateId,
   type TemplateParamsMap,
@@ -17,16 +19,26 @@ export function isLocalPreviewAllowed(
   return hostname === '127.0.0.1' || hostname === 'localhost';
 }
 
-function renderIndexPage(selectedId: TemplateId, selectedVariant: string): string {
+function renderIndexPage(
+  selectedId: TemplateId,
+  selectedVariant: string,
+  requestedVersion: number | null
+): string {
   const templateList = Object.values(TEMPLATES);
   const activeDef = TEMPLATES[selectedId];
+  const availableVersions = getTemplateVersions(selectedId);
+  const activeVersion =
+    requestedVersion && isValidTemplateVersion(selectedId, requestedVersion)
+      ? requestedVersion
+      : activeDef.latestVersion;
   const variantKeys = Object.keys(activeDef.sampleVariants);
   const activeVariantKey = variantKeys.includes(selectedVariant)
     ? selectedVariant
     : variantKeys[0];
   const sample = activeDef.sampleVariants[activeVariantKey];
-  const rendered = renderTemplate(
+  const rendered = renderTemplateVersion(
     selectedId,
+    activeVersion,
     sample.params as TemplateParamsMap[typeof selectedId]
   );
 
@@ -37,10 +49,19 @@ function renderIndexPage(selectedId: TemplateId, selectedVariant: string): strin
         t.id
       )}">
         <div class="nav-title">${escapeHtml(t.name)}</div>
-        <div class="nav-meta">${escapeHtml(t.id)} · ${escapeHtml(
+        <div class="nav-meta">${escapeHtml(t.id)} · v${t.latestVersion} · ${escapeHtml(
         t.defaultPreviewMode
       )}</div>
       </a>`;
+    })
+    .join('');
+
+  const versionsHtml = availableVersions
+    .map((v) => {
+      const active = v === activeVersion ? 'active' : '';
+      return `<a class="chip ${active}" href="/?template=${encodeURIComponent(
+        selectedId
+      )}&version=${v}&variant=${encodeURIComponent(activeVariantKey)}">v${v}</a>`;
     })
     .join('');
 
@@ -50,13 +71,13 @@ function renderIndexPage(selectedId: TemplateId, selectedVariant: string): strin
       const active = key === activeVariantKey ? 'active' : '';
       return `<a class="chip ${active}" href="/?template=${encodeURIComponent(
         selectedId
-      )}&variant=${encodeURIComponent(key)}">${escapeHtml(v.label)}</a>`;
+      )}&version=${activeVersion}&variant=${encodeURIComponent(key)}">${escapeHtml(v.label)}</a>`;
     })
     .join('');
 
   const previewUrl = `/preview/${encodeURIComponent(
     selectedId
-  )}?variant=${encodeURIComponent(activeVariantKey)}`;
+  )}?version=${activeVersion}&variant=${encodeURIComponent(activeVariantKey)}`;
 
   return `<!doctype html>
 <html lang="es">
@@ -112,6 +133,8 @@ function renderIndexPage(selectedId: TemplateId, selectedVariant: string): strin
         }</span>
       </div>
       <div class="controls">
+        ${versionsHtml}
+        <span style="color:#334155;">|</span>
         ${variantsHtml}
         <div class="spacer"></div>
         <button class="chip active" id="btn-desktop" onclick="setView('desktop')">Desktop</button>
@@ -163,7 +186,11 @@ export function handleLocalPreview(request: Request): Response {
       ? requestedTemplate
       : allIds[0];
     const selectedVariant = url.searchParams.get('variant') ?? '';
-    return new Response(renderIndexPage(selectedId, selectedVariant), {
+    const versionParam = Number.parseInt(url.searchParams.get('version') ?? '', 10);
+    const requestedVersion = Number.isFinite(versionParam) ? versionParam : null;
+    return new Response(
+      renderIndexPage(selectedId, selectedVariant, requestedVersion),
+      {
       status: 200,
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
@@ -182,8 +209,14 @@ export function handleLocalPreview(request: Request): Response {
     const variantKey = url.searchParams.get('variant') ?? '';
     const variantKeys = Object.keys(def.sampleVariants);
     const activeKey = variantKeys.includes(variantKey) ? variantKey : variantKeys[0];
-    const rendered = renderTemplate(
+    const versionParam = Number.parseInt(url.searchParams.get('version') ?? '', 10);
+    const activeVersion =
+      Number.isFinite(versionParam) && isValidTemplateVersion(templateId, versionParam)
+        ? versionParam
+        : def.latestVersion;
+    const rendered = renderTemplateVersion(
       templateId,
+      activeVersion,
       def.sampleVariants[activeKey].params as TemplateParamsMap[typeof templateId]
     );
     return new Response(rendered.html, {

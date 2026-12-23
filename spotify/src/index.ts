@@ -21,6 +21,7 @@ export interface Env {
   MAILER: {
     send(input: {
       template: string;
+      templateVersion: number;
       params: Record<string, unknown>;
       to: string | string[];
       sender?: string;
@@ -1268,6 +1269,7 @@ async function sendAlertEmail(
 
   const mailRes = await env.MAILER.send({
     template: "spotify-token-alert",
+    templateVersion: 1,
     sender: "alerts-spotify",
     sourceApp: "spotify",
     environment,
