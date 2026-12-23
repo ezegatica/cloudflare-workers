@@ -6,7 +6,7 @@ El sistema de autenticación está dividido en 3 capas desacopladas diseñadas p
 
 | Componente | Ubicación | Tecnología | Rol |
 | :--- | :--- | :--- | :--- |
-| **Backend SSO (`auth-2`)** | `d:\Git\cloudflare-workers\auth-2` | Cloudflare Worker + D1 (`user-sso`) + KV (`USERS_KV`) + Resend | Emisión/rotación de tokens, OAuth2 PKCE, Passkeys WebAuthn, TOTP 2FA, Google OAuth, gestión de apps y usuarios, Cron diario |
+| **Backend SSO (`auth-2`)** | `d:\Git\cloudflare-workers\auth-2` | Cloudflare Worker + D1 (`user-sso`) + KV (`USERS_KV`) + Service Binding (`env.MAILER`) | Emisión/rotación de tokens, OAuth2 PKCE, Passkeys WebAuthn, TOTP 2FA, Google OAuth, gestión de apps y usuarios, gateway admin de emails y webhook de Resend, Cron diario |
 | **Frontend SSO (`auth-ui`)** | `d:\Git\cloudflare-workers\auth-ui` | React 19 + Vite + Tailwind + Workers Static Assets + Service Binding (`env.AUTH`) | Pantallas de Login, Registro, Verificación de Email, Recuperación de Contraseña y **Centro de Cuentas (`/account`)** |
 | **Librería SDK (`@gati/auth`)** | `d:\Git\gati` | TypeScript + `tsup` (ESM/CJS) + `jose` | Cliente universal (`@gati/auth`), React hooks (`@gati/auth/react`) y helpers Next.js (`@gati/auth/nextjs`) |
 | **Primer Cliente (`dashboard`)** | `d:\Git\dashboard` | Next.js 15 + React 19 + Prisma 6 | Panel de control admin con CRUD dinámico de apps (`/dashboard/apps`) y usuarios (`/dashboard/users`) |
@@ -77,6 +77,15 @@ npx wrangler d1 execute user-sso --local --command "UPDATE users SET role = 'adm
 - **Cloudflare Cron Triggers**: Hasta 5 crons gratis por cuenta (1 en `healthy`, 1 en `auth-2`).
 - **Passkeys (WebAuthn) y 2FA (TOTP)**: **\$0** (implementados 100% con WebCrypto nativo y D1).
 - **Resend Free Tier**: 3.000 emails/mes (100/día), con rate-limit de 60s en KV por usuario/acción.
+
+---
+
+## 6. Integración con `mailer` (Emails Centralizados)
+
+`auth-2` no contiene `RESEND_KEY` ni templates HTML; delega todos los envíos al Worker privado **`mailer`** (`d:\Git\cloudflare-workers\mailer\README.md`) mediante el Service Binding `env.MAILER` (pinneando `templateVersion: 1`).
+
+- **Gateway admin para `dashboard` (`/api/admin/emails/*`):** protegido con `authenticateRequest(..., { requireAdmin: true })` para mantener `mailer` sin URL pública.
+- **Webhook de Resend (`POST /api/webhooks/resend`):** valida firma Svix (`HMAC-SHA256` con secret `RESEND_WEBHOOK_SECRET`) y actualiza `delivery_status` en `mailer-db` vía `env.MAILER.recordWebhookEvent(...)`.
 
 ---
 
