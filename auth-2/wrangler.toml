@@ -14,7 +14,7 @@ enabled = true
 enabled = true
 
 [vars]
-RESEND_FROM = "Gati Auth <no-reply@robot.ezegatica.com>"
+APP_ENV = "production"
 SSO_ORIGIN = "https://sso.eze.net.ar"
 RP_ID = "sso.eze.net.ar"
 RP_NAME = "Gati Auth"
@@ -33,3 +33,7 @@ migrations_dir = "migrations"
 [[kv_namespaces]]
 binding = "USERS_KV"
 id = "f576e4cfd2c449bdaa3c561a25ee50d6"
+
+[[services]]
+binding = "MAILER"
+service = "mailer"

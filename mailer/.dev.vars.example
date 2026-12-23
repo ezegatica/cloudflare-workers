@@ -1,0 +1,4 @@
+# Solo para desarrollo local con `wrangler dev` (NUNCA subir a producción)
+ENABLE_LOCAL_PREVIEW=true
+RESEND_KEY=re_your_api_key_here
+INTERCEPT_REDIRECT_TO=intercept@ezegatica.com

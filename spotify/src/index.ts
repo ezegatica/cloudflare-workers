@@ -18,11 +18,27 @@ export interface Env {
       };
     }>;
   };
+  MAILER: {
+    send(input: {
+      template: string;
+      params: Record<string, unknown>;
+      to: string | string[];
+      sender?: string;
+      sourceApp: string;
+      environment?: "production" | "preview" | "development";
+      idempotencyKey?: string;
+    }): Promise<{
+      ok: boolean;
+      logId: string;
+      status: string;
+      resendId?: string;
+      error?: string;
+    }>;
+  };
+  APP_ENV?: string;
   SSO_APP_NAME: string;
   SSO_ORIGIN: string;
   PUBLIC_ORIGIN: string;
-  RESEND_FROM: string;
-  RESEND_KEY?: string;
   ALERT_EMAIL?: string;
 }
 
@@ -1236,12 +1252,11 @@ async function sendAlertEmail(
     expiresAt: number | null;
   }
 ): Promise<boolean> {
-  if (!env.RESEND_KEY || !env.ALERT_EMAIL) {
+  if (!env.ALERT_EMAIL) {
     console.log(
       JSON.stringify({
         event: "cron_alert_missing_email_config",
-        hasResendKey: Boolean(env.RESEND_KEY),
-        hasAlertEmail: Boolean(env.ALERT_EMAIL),
+        hasAlertEmail: false,
       })
     );
     return false;
@@ -1249,78 +1264,31 @@ async function sendAlertEmail(
 
   const publicOrigin = env.PUBLIC_ORIGIN || "https://walter.eze.net.ar";
   const loginLink = `${publicOrigin}/admin`;
-  const expiryLabel = params.expiresAt
-    ? new Date(params.expiresAt).toLocaleDateString("es-AR", {
-        timeZone: "America/Argentina/Buenos_Aires",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-      })
-    : "desconocida";
+  const environment = env.APP_ENV === "preview" ? "preview" : "production";
 
-  let subject = "Acción requerida: renová el token de Spotify";
-  let headline = "El token de Spotify necesita renovación";
-  let detail =
-    "El refresh token de Spotify necesita ser reautorizado para que ezegatica.com siga mostrando lo que estás escuchando.";
-
-  if (params.reason === "revoked") {
-    subject = "Alerta: refresh token de Spotify revocado";
-    headline = "El refresh token fue revocado (invalid_grant)";
-    detail =
-      "Spotify rechazó el refresh token actual con <code>invalid_grant</code>. Entrá al link para generar un nuevo par de tokens.";
-  } else if (params.reason === "expired") {
-    subject = "Alerta: el token de Spotify venció";
-    headline = "El refresh token de Spotify llegó a los 180 días";
-    detail = `Fecha de vencimiento estimada: <strong>${escapeHtml(
-      expiryLabel
-    )}</strong>. Entrá al link para renovar ambos tokens.`;
-  } else if (params.reason === "expiring") {
-    subject = `Recordatorio: el token de Spotify vence en ${params.daysLeft} día(s)`;
-    headline = `El refresh token vence en ${params.daysLeft} día(s)`;
-    detail = `Fecha de vencimiento estimada: <strong>${escapeHtml(
-      expiryLabel
-    )}</strong>. Entrá al link antes del vencimiento para evitar interrupciones.`;
-  }
-
-  const html = `<!doctype html>
-<html lang="es">
-<body style="font-family: system-ui, -apple-system, sans-serif; background:#0b0f14; color:#f3f4f6; padding:24px;">
-  <div style="max-width:520px; margin:0 auto; background:#141a22; border:1px solid #243040; border-top:4px solid #1db954; border-radius:12px; padding:24px;">
-    <h2 style="margin:0 0 12px; color:#f8fafc;">${escapeHtml(headline)}</h2>
-    <p style="margin:0 0 18px; color:#cbd5e1; line-height:1.5;">${detail}</p>
-    <p style="margin:0 0 20px;">
-      <a href="${escapeHtml(loginLink)}" style="display:inline-block; background:#1db954; color:#071015; text-decoration:none; font-weight:700; padding:10px 18px; border-radius:8px;">
-        Revalidar Spotify ahora
-      </a>
-    </p>
-    <p style="margin:0; font-size:12px; color:#94a3b8;">
-      O abrí directamente: <a href="${escapeHtml(loginLink)}" style="color:#4ade80;">${escapeHtml(loginLink)}</a>
-    </p>
-  </div>
-</body>
-</html>`;
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.RESEND_KEY}`,
-      "Content-Type": "application/json",
+  const mailRes = await env.MAILER.send({
+    template: "spotify-token-alert",
+    sender: "alerts-spotify",
+    sourceApp: "spotify",
+    environment,
+    to: env.ALERT_EMAIL,
+    idempotencyKey: `spotify-alert-${params.reason}-${new Date()
+      .toISOString()
+      .slice(0, 10)}`,
+    params: {
+      reason: params.reason,
+      daysLeft: params.daysLeft,
+      expiresAt: params.expiresAt,
+      loginLink,
     },
-    body: JSON.stringify({
-      from: env.RESEND_FROM || "Alertas Sistemas: spotify <alerts@robot.ezegatica.com>",
-      to: env.ALERT_EMAIL,
-      subject,
-      html,
-    }),
   });
 
-  if (!res.ok) {
-    const errText = await res.text();
+  if (!mailRes.ok) {
     console.error(
       JSON.stringify({
         event: "cron_alert_send_failed",
-        status: res.status,
-        bodyPreview: errText.slice(0, 300),
+        error: mailRes.error ?? null,
+        logId: mailRes.logId,
       })
     );
     return false;

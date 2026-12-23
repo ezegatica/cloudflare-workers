@@ -7,6 +7,7 @@ import { toPublicUser, verifyLegacyHS256Token } from './crypto';
 import { runCleanupCron } from './cron';
 import { errorResponse, handleOptions, jsonResponse } from './http';
 import { verifyApiKey, verifySessionJwt } from './session.helper';
+import { handleEmailsRoute, handleResendWebhook } from './emails.handler';
 import { handleGroupsRoute } from './groups.handler';
 import { handleStatsRoute } from './stats.handler';
 import { handleUsersRoute } from './users.handler';
@@ -55,6 +56,14 @@ export default class AuthWorker extends WorkerEntrypoint<Env> {
 
 		if (pathname.startsWith('/api/stats')) {
 			return handleStatsRoute(request, this.env, pathname);
+		}
+
+		if (pathname.startsWith('/api/admin/emails')) {
+			return handleEmailsRoute(request, this.env, url);
+		}
+
+		if (pathname === '/api/webhooks/resend') {
+			return handleResendWebhook(request, this.env);
 		}
 
 		if (

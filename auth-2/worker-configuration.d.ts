@@ -13,8 +13,11 @@ interface __BaseEnv_Env {
 	SSO_ORIGIN: string;
 	RP_ID: string;
 	RP_NAME: string;
-	RESEND_FROM: string;
-	RESEND_KEY: string;
+	RESEND_FROM?: string;
+	RESEND_KEY?: string;
+	RESEND_WEBHOOK_SECRET?: string;
+	APP_ENV?: string;
+	MAILER: import("./src/mailer.types").MailerService;
 	ENCRYPTION_KEY?: string;
 }
 declare namespace Cloudflare {

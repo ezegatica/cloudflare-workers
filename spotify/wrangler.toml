@@ -13,10 +13,10 @@ enabled = true
 crons = ["0 12 * * *"]
 
 [vars]
+APP_ENV = "production"
 SSO_APP_NAME = "spotify"
 SSO_ORIGIN = "https://sso.eze.net.ar"
 PUBLIC_ORIGIN = "https://walter.eze.net.ar"
-RESEND_FROM = "Alertas Sistemas: spotify <alerts@robot.ezegatica.com>"
 
 [[kv_namespaces]]
 binding = "SPOTIFY_KV"
@@ -25,3 +25,7 @@ id = "a9114329d84e4341953de7c6ff23481e"
 [[services]]
 binding = "AUTH"
 service = "auth-2"
+
+[[services]]
+binding = "MAILER"
+service = "mailer"

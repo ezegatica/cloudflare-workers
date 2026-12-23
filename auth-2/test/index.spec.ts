@@ -65,7 +65,26 @@ async function computeTestTotp(secret: string): Promise<string> {
 describe('auth-2 SSO Worker', () => {
 	const originalFetch = globalThis.fetch;
 
+	const sentMailCalls: Array<Record<string, unknown>> = [];
+
 	beforeAll(async () => {
+		Object.defineProperty(env, 'MAILER', {
+			configurable: true,
+			value: {
+				send: async (input: Record<string, unknown>) => {
+					sentMailCalls.push(input);
+					return { ok: true, logId: 'mock-log-id', status: 'sent', resendId: 'mock-email-id' };
+				},
+				listLogs: async () => ({ items: [], total: 0, metrics: { sent7d: 0, delivered7d: 0, failed7d: 0, intercepted7d: 0, deliveryRate: null } }),
+				getLog: async () => null,
+				retryLog: async () => ({ ok: true, logId: 'mock-retry-id', status: 'sent' }),
+				sendTestEmail: async () => ({ ok: true, logId: 'mock-test-id', status: 'intercepted' }),
+				listTemplates: async () => ({ senders: {}, templates: [] }),
+				setTemplateOverride: async () => ({ ok: true }),
+				recordWebhookEvent: async () => ({ ok: true, updated: 1 }),
+			},
+		});
+
 		globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
 			if (url.startsWith('https://api.resend.com/')) {

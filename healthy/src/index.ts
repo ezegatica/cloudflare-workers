@@ -1,5 +1,4 @@
-import { Resend } from 'resend';
-import { ApiResponse, CheckResult, MAX_ATTEMPTS, NeonComputeInfo, Target, buildEmail, nowAR } from './email';
+import { ApiResponse, CheckResult, MAX_ATTEMPTS, NeonComputeInfo, Target, nowAR } from './types';
 
 const RETRY_DELAY_MS = 10_000;
 
@@ -151,16 +150,26 @@ async function getNeonInfo(env: Env, targets: Target[]): Promise<Record<string, 
 async function handleError(env: Env, cron: string, all: CheckResult[], failed: CheckResult[]): Promise<void> {
 	console.error(`${nowAR()} > cron failed (${failed.map((f) => f.target.environment).join(' + ')})`);
 	const neon = await getNeonInfo(env, all.map((r) => r.target));
-	const { subject, html } = buildEmail({ cron, neonProjectId: env.NEON_PROJECT_ID, all, failed, neon });
 
-	const resend = new Resend(env.RESEND_KEY);
-	const { error } = await resend.emails.send({
-		from: 'Alertas Sistemas: qmp <alerts@robot.ezegatica.com>',
+	const mailRes = await env.MAILER.send({
+		template: 'healthy-qmp-alert',
+		sender: 'alerts-qmp',
+		sourceApp: 'healthy',
+		environment: env.APP_ENV === 'preview' ? 'preview' : 'production',
 		to: 'Eze <qmp@ezegatica.com>',
-		subject,
-		html,
+		idempotencyKey: `healthy-qmp-${new Date().toISOString().slice(0, 13)}`,
+		params: {
+			cron,
+			neonProjectId: env.NEON_PROJECT_ID,
+			maxAttempts: MAX_ATTEMPTS,
+			all,
+			failed,
+			neon,
+			checkedAtIso: new Date().toISOString(),
+		},
 	});
-	if (error) {
-		console.error(`${nowAR()} > Error al enviar el mail: ${JSON.stringify(error)}`);
+
+	if (!mailRes.ok) {
+		console.error(`${nowAR()} > Error al enviar el mail vía mailer: ${mailRes.error}`);
 	}
 }

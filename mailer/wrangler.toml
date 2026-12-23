@@ -1,0 +1,24 @@
+#:schema node_modules/wrangler/config-schema.json
+name = "mailer"
+main = "src/index.ts"
+compatibility_date = "2026-07-01"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+
+[triggers]
+crons = ["0 5 * * SUN"]
+
+[vars]
+RETENTION_DAYS = "90"
+
+[[d1_databases]]
+binding = "MAILER_DB"
+database_name = "mailer-db"
+database_id = "6c0462e1-de0a-426f-9533-931e8b323060"
+migrations_dir = "migrations"
