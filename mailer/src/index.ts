@@ -181,7 +181,7 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
 
   private async sendInternal<T extends TemplateId>(
     input: SendEmailInput<T>,
-    opts: { retryOfId?: string; forceSend?: boolean }
+    opts: { retryOfId?: string; forceSend?: boolean; forceMode?: 'send' | 'sink' }
   ): Promise<SendEmailResult> {
     const logId = crypto.randomUUID();
     const now = Date.now();
@@ -258,7 +258,9 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
         ? (overrideRow.mode_override as ModeOverride)
         : 'default';
 
-    const effectiveMode = opts.forceSend
+    const effectiveMode = opts.forceMode
+      ? opts.forceMode
+      : opts.forceSend
       ? 'send'
       : resolveEffectiveMode({
           environment,
@@ -784,7 +786,7 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
         sourceApp: 'dashboard-test',
         environment: 'development',
       },
-      { forceSend: input.mode === 'send' }
+      { forceMode: input.mode === 'send' ? 'send' : 'sink' }
     );
 
     console.log(
