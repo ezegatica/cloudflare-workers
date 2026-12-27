@@ -163,7 +163,9 @@ function rowToSummary(row: EmailLogRow): EmailLogSummary {
 
 function normalizeRecipients(to: string | string[]): string[] {
   const arr = Array.isArray(to) ? to : [to];
-  return arr.map((r) => String(r).trim()).filter(Boolean);
+  return arr
+    .map((r) => String(r).trim())
+    .filter((r) => r && r.length <= 320 && !/[\r\n\u0000-\u001f\u007f]/.test(r));
 }
 
 function sanitizeTagValue(value: string): string {

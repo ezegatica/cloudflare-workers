@@ -81,10 +81,20 @@ export default class AuthWorker extends WorkerEntrypoint<Env> {
 
 		// Friendly redirect if old /login or /register URLs hit the backend directly
 		if ((pathname === '/login' || pathname === '/register') && request.method === 'GET') {
-			if (this.env.SSO_ORIGIN && new URL(this.env.SSO_ORIGIN).origin !== url.origin) {
-				const target = new URL(pathname, this.env.SSO_ORIGIN);
-				target.search = url.search;
-				return Response.redirect(target.toString(), 302);
+			if (this.env.SSO_ORIGIN) {
+				try {
+					const ssoUrl = new URL(this.env.SSO_ORIGIN);
+					if (
+						(ssoUrl.protocol === 'https:' || ssoUrl.protocol === 'http:') &&
+						ssoUrl.origin !== url.origin
+					) {
+						const target = new URL(pathname, ssoUrl.origin);
+						target.search = url.search;
+						return Response.redirect(target.toString(), 302);
+					}
+				} catch {
+					// fall through to 404
+				}
 			}
 		}
 

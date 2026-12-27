@@ -1,7 +1,9 @@
+import { timingSafeEqual } from './crypto';
 import { errorResponse, jsonResponse } from './http';
 import { authenticateRequest } from './session.helper';
 
 const SVIX_MAX_SKEW_SECONDS = 300;
+const MAX_WEBHOOK_BYTES = 256 * 1024;
 const VALID_MODE_OVERRIDES = new Set(['default', 'sink', 'redirect', 'disabled']);
 const KEY_ID_REGEX = /^[0-9a-f]{16}$/;
 const KEY_HASH_REGEX = /^[0-9a-f]{64}$/;
@@ -22,15 +24,6 @@ function encodeBase64(bytes: ArrayBuffer): string {
 		bin += String.fromCharCode(arr[i]);
 	}
 	return btoa(bin);
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-	if (a.length !== b.length) return false;
-	let diff = 0;
-	for (let i = 0; i < a.length; i++) {
-		diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-	}
-	return diff === 0;
 }
 
 async function verifySvixSignature(
@@ -97,7 +90,16 @@ export async function handleResendWebhook(
 		return errorResponse('Webhook secret not configured', 503, request);
 	}
 
-	const rawBody = await request.text();
+	const contentLength = Number.parseInt(request.headers.get('Content-Length') || '', 10);
+	if (Number.isFinite(contentLength) && contentLength > MAX_WEBHOOK_BYTES) {
+		return errorResponse('Payload too large', 413, request);
+	}
+
+	const rawBytes = await request.arrayBuffer();
+	if (rawBytes.byteLength > MAX_WEBHOOK_BYTES) {
+		return errorResponse('Payload too large', 413, request);
+	}
+	const rawBody = new TextDecoder().decode(rawBytes);
 	const valid = await verifySvixSignature(
 		rawBody,
 		request.headers,
@@ -149,11 +151,13 @@ export async function handleEmailsRoute(
 	const { pathname, searchParams } = url;
 
 	if (pathname === '/api/admin/emails' && request.method === 'GET') {
-		const limit = Number.parseInt(searchParams.get('limit') || '30', 10);
-		const offset = Number.parseInt(searchParams.get('offset') || '0', 10);
+		const rawLimit = Number.parseInt(searchParams.get('limit') || '30', 10);
+		const rawOffset = Number.parseInt(searchParams.get('offset') || '0', 10);
+		const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, rawLimit)) : 30;
+		const offset = Number.isFinite(rawOffset) ? Math.min(100_000, Math.max(0, rawOffset)) : 0;
 		const data = await env.MAILER.listLogs({
-			limit: Number.isFinite(limit) ? limit : 30,
-			offset: Number.isFinite(offset) ? offset : 0,
+			limit,
+			offset,
 			status: searchParams.get('status') || undefined,
 			sourceApp: searchParams.get('sourceApp') || undefined,
 			templateId: searchParams.get('templateId') || undefined,

@@ -88,6 +88,52 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 	return data;
 }
 
+const GATI_VERCEL_PREVIEW_REGEX = /^[a-z0-9-]+-gati\.vercel\.app$/;
+
+export function sanitizeHttpUrl(raw: string | null | undefined): string | null {
+	if (!raw || typeof raw !== 'string') return null;
+	const trimmed = raw.trim();
+	if (!trimmed || /[\u0000-\u001f\u007f\\]/.test(trimmed)) return null;
+	if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+	try {
+		const parsed = new URL(trimmed);
+		if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+			return parsed.toString();
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
+export function isSafeReturnUrl(raw: string | null | undefined): raw is string {
+	if (!raw || typeof raw !== 'string') return false;
+	const trimmed = raw.trim();
+	if (!trimmed || /[\u0000-\u001f\u007f\\]/.test(trimmed)) return false;
+	if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+		return true;
+	}
+	try {
+		const parsed = new URL(trimmed);
+		if (parsed.username || parsed.password) return false;
+		const { protocol, hostname } = parsed;
+		if (protocol === 'http:' && (hostname === 'localhost' || hostname === '127.0.0.1')) {
+			return true;
+		}
+		if (protocol !== 'https:') return false;
+		return (
+			hostname === 'eze.net.ar' ||
+			hostname.endsWith('.eze.net.ar') ||
+			hostname === 'ezegatica.com' ||
+			hostname.endsWith('.ezegatica.com') ||
+			hostname.endsWith('.ezeg.workers.dev') ||
+			GATI_VERCEL_PREVIEW_REGEX.test(hostname)
+		);
+	} catch {
+		return false;
+	}
+}
+
 export const DEFAULT_APP_CONFIG: PublicAppConfig = {
 	id: 'default',
 	title: 'Gati Auth',

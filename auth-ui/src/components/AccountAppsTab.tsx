@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Globe, Loader2 } from 'lucide-react';
-import { apiFetch, type PublicAppConfig } from '../lib/api';
+import { apiFetch, sanitizeHttpUrl, type PublicAppConfig } from '../lib/api';
 
 export function AccountAppsTab({ onError }: { onError: (msg: string) => void }) {
 	const [apps, setApps] = useState<PublicAppConfig[]>([]);
@@ -40,13 +40,14 @@ export function AccountAppsTab({ onError }: { onError: (msg: string) => void }) 
 					const envs = app.environments && app.environments.length > 0 ? app.environments : [];
 					const hasMultipleEnvs = envs.length > 1;
 					const isExpanded = expandedAppId === app.id;
-					const singleUrl = envs[0]?.loginUrl || app.loginUrl || envs[0]?.appUrl || app.appUrl;
+					const singleUrl =
+						sanitizeHttpUrl(envs[0]?.loginUrl || app.loginUrl || envs[0]?.appUrl || app.appUrl) || '#';
 
 					const headerContent = (
 						<>
 							<div className="flex items-center gap-3">
 								<img
-									src={app.logoUrl}
+									src={sanitizeHttpUrl(app.logoUrl) || 'https://ezegatica.com/assets/images/logo-256.png'}
 									alt={app.title}
 									className="h-10 w-10 rounded-lg object-contain p-1.5"
 									style={{ backgroundColor: app.backgroundColor }}
@@ -133,7 +134,7 @@ export function AccountAppsTab({ onError }: { onError: (msg: string) => void }) 
 									{envs.map((envItem) => (
 										<a
 											key={envItem.name}
-											href={envItem.loginUrl || envItem.appUrl}
+											href={sanitizeHttpUrl(envItem.loginUrl || envItem.appUrl) || '#'}
 											target="_blank"
 											rel="noreferrer"
 											className="flex items-center justify-between px-4 py-2.5 text-sm transition hover:bg-white"

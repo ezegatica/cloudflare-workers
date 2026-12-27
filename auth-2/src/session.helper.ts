@@ -2,10 +2,17 @@ import {
 	randomToken,
 	sha256Hex,
 	signAccessToken,
+	timingSafeEqual,
 	toPublicUser,
 	verifyRS256Token,
 } from './crypto';
-import { assertSameOriginOrAllowed, getBearerToken, parseCookies } from './http';
+import {
+	assertSameOriginOrAllowed,
+	getBearerToken,
+	isAllowedOrigin,
+	isSafeHttpUrl,
+	parseCookies,
+} from './http';
 import { recordAuthEvent } from './stats.handler';
 import type { AppEnvironmentRow, AppRow, PublicAppConfig, UserRow } from './types';
 import { parseAllowedRedirectUrls, toPublicApp } from './types';
@@ -68,7 +75,8 @@ export async function resolveRedirectUri(
 
 	const allowed = new Set<string>(parseAllowedRedirectUrls(app.allowed_redirect_urls, app.redirect_url));
 	for (const e of envs) allowed.add(e.redirect_url);
-	return allowed.has(requestedUri) ? requestedUri : null;
+	if (!allowed.has(requestedUri) || !isSafeHttpUrl(requestedUri)) return null;
+	return requestedUri;
 }
 
 export async function getUserById(env: Env, userId: string): Promise<UserRow | null> {
@@ -377,7 +385,7 @@ export async function verifyApiKey(
 	if (!row) return { valid: false };
 	const now = Math.floor(Date.now() / 1000);
 	if (row.expires_at !== null && row.expires_at < now) return { valid: false };
-	if ((await sha256Hex(secret)) !== row.key_hash) return { valid: false };
+	if (!timingSafeEqual(await sha256Hex(secret), row.key_hash)) return { valid: false };
 
 	const user = await getUserById(env, row.user_id);
 	if (!user || user.is_disabled === 1) return { valid: false };
@@ -430,7 +438,15 @@ export async function authenticateRequest(
 
 export function getOriginForWebAuthn(request: Request, env: Env): string {
 	const reqOrigin = request.headers.get('Origin');
-	if (reqOrigin) return reqOrigin;
+	if (reqOrigin) {
+		try {
+			if (isAllowedOrigin(reqOrigin) || new URL(request.url).origin === reqOrigin) {
+				return reqOrigin;
+			}
+		} catch {
+			// fall back to configured origin
+		}
+	}
 	if (env.SSO_ORIGIN) return env.SSO_ORIGIN.replace(/\/$/, '');
 	return new URL(request.url).origin;
 }

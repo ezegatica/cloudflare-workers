@@ -7,6 +7,20 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export function sanitizeUrl(raw: string): string {
+  const value = String(raw ?? '').trim();
+  if (!value || /[\u0000-\u001f\u007f\\]/.test(value)) return '#';
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return escapeHtml(parsed.toString());
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return '#';
+}
+
 export function formatDateAR(input?: number | string | Date | null): string {
   if (input == null) return 'n/a';
   const date = input instanceof Date ? input : new Date(input);
@@ -84,7 +98,7 @@ export function renderAuthEmailShell(params: {
   const safeHeading = escapeHtml(params.heading);
   const safeBody = escapeHtml(params.body);
   const safeCtaText = escapeHtml(params.ctaText);
-  const safeCtaUrl = escapeHtml(params.ctaUrl);
+  const safeCtaUrl = sanitizeUrl(params.ctaUrl);
   const safeFooter = escapeHtml(params.footerNote);
 
   return `<!DOCTYPE html>

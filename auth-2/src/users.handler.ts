@@ -59,7 +59,8 @@ export async function handleUsersRoute(
 			.all<AdminUserQueryRow>();
 
 		if (!query.success) {
-			return errorResponse(`Failed to fetch users: ${query.error}`, 500, request);
+			console.error(JSON.stringify({ event: 'admin_list_users_failed', error: query.error }));
+			return errorResponse('Failed to fetch users', 500, request);
 		}
 
 		const enriched = await Promise.all(

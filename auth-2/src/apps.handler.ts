@@ -1,4 +1,4 @@
-import { errorResponse, jsonResponse } from './http';
+import { errorResponse, isSafeHttpUrl, jsonResponse } from './http';
 import { authenticateRequest, buildPublicApp, getAppEnvironments } from './session.helper';
 import type { AppRow } from './types';
 
@@ -10,12 +10,10 @@ function sanitizeAllowedUrls(input: unknown, fallbackPrimary: string): string {
 	const set = new Set<string>([fallbackPrimary]);
 	if (Array.isArray(input)) {
 		for (const raw of input) {
-			if (typeof raw === 'string' && raw.trim()) {
-				try {
-					new URL(raw.trim());
-					set.add(raw.trim());
-				} catch {
-					// skip invalid URLs
+			if (typeof raw === 'string') {
+				const trimmed = raw.trim();
+				if (isSafeHttpUrl(trimmed)) {
+					set.add(trimmed);
 				}
 			}
 		}
@@ -33,12 +31,10 @@ interface EnvInput {
 }
 
 function sanitizeOptionalUrl(raw: unknown): string | null {
-	if (typeof raw !== 'string' || !raw.trim()) return null;
-	try {
-		return new URL(raw.trim()).toString();
-	} catch {
-		return null;
-	}
+	if (typeof raw !== 'string') return null;
+	const trimmed = raw.trim();
+	if (!trimmed || !isSafeHttpUrl(trimmed)) return null;
+	return new URL(trimmed).toString();
 }
 
 function normalizeEnvironments(
@@ -53,23 +49,20 @@ function normalizeEnvironments(
 			const r = item as Record<string, unknown>;
 			const name = typeof r.name === 'string' ? r.name.trim().toLowerCase() : '';
 			const redirectUrl = typeof r.redirectUrl === 'string' ? r.redirectUrl.trim() : '';
-			if (!/^[a-z0-9-]+$/.test(name) || !redirectUrl) continue;
-			try {
-				const parsed = new URL(redirectUrl);
-				list.push({
-					name,
-					redirectUrl,
-					appUrl:
-						typeof r.appUrl === 'string' && r.appUrl.trim()
-							? r.appUrl.trim()
-							: parsed.origin,
-					loginUrl: sanitizeOptionalUrl(r.loginUrl),
-					isDefault: Boolean(r.isDefault),
-					whitelistOnly: Boolean(r.whitelistOnly),
-				});
-			} catch {
-				// skip invalid URL
-			}
+			if (!/^[a-z0-9-]+$/.test(name) || !isSafeHttpUrl(redirectUrl)) continue;
+			const parsed = new URL(redirectUrl);
+			const candidateAppUrl =
+				typeof r.appUrl === 'string' && r.appUrl.trim() && isSafeHttpUrl(r.appUrl.trim())
+					? r.appUrl.trim()
+					: parsed.origin;
+			list.push({
+				name,
+				redirectUrl,
+				appUrl: candidateAppUrl,
+				loginUrl: sanitizeOptionalUrl(r.loginUrl),
+				isDefault: Boolean(r.isDefault),
+				whitelistOnly: Boolean(r.whitelistOnly),
+			});
 		}
 	}
 	if (list.length === 0) {
@@ -339,17 +332,12 @@ export async function handleAppsRoute(
 			const title = typeof body.title === 'string' ? body.title.trim() : '';
 			const redirectUrlInput = typeof body.redirectUrl === 'string' ? body.redirectUrl.trim() : '';
 
-			if (!/^[a-z0-9-]+$/.test(id) || !title || !redirectUrlInput) {
+			if (!/^[a-z0-9-]+$/.test(id) || !title || !isSafeHttpUrl(redirectUrlInput)) {
 				return errorResponse(
-					'id (lowercase alphanumeric/dash), title, and redirectUrl are required',
+					'id (lowercase alphanumeric/dash), title, and valid http(s) redirectUrl are required',
 					400,
 					request
 				);
-			}
-			try {
-				new URL(redirectUrlInput);
-			} catch {
-				return errorResponse('Invalid redirectUrl', 400, request);
 			}
 
 			const existing = await env.USERS_DB.prepare('SELECT id FROM apps WHERE id = ?')
@@ -360,7 +348,7 @@ export async function handleAppsRoute(
 			}
 
 			const appUrlInput =
-				typeof body.appUrl === 'string' && body.appUrl.trim()
+				typeof body.appUrl === 'string' && body.appUrl.trim() && isSafeHttpUrl(body.appUrl.trim())
 					? body.appUrl.trim()
 					: new URL(redirectUrlInput).origin;
 
@@ -371,7 +359,7 @@ export async function handleAppsRoute(
 				? body.backgroundColor.trim()
 				: '#111827';
 			const logoUrl =
-				typeof body.logoUrl === 'string' && body.logoUrl.trim()
+				typeof body.logoUrl === 'string' && isSafeHttpUrl(body.logoUrl.trim())
 					? body.logoUrl.trim()
 					: 'https://ezegatica.com/assets/images/logo-256.png';
 			const adminOnly = body.adminOnly ? 1 : 0;
@@ -435,16 +423,16 @@ export async function handleAppsRoute(
 			typeof body.redirectUrl === 'string' && body.redirectUrl.trim()
 				? body.redirectUrl.trim()
 				: existing.redirect_url;
-		try {
-			new URL(redirectUrlInput);
-		} catch {
+		if (!isSafeHttpUrl(redirectUrlInput)) {
 			return errorResponse('Invalid redirectUrl', 400, request);
 		}
 
 		const existingEnvs = await getAppEnvironments(env, targetId);
 		const appUrlInput =
 			typeof body.appUrl === 'string'
-				? body.appUrl.trim() || new URL(redirectUrlInput).origin
+				? body.appUrl.trim() && isSafeHttpUrl(body.appUrl.trim())
+					? body.appUrl.trim()
+					: new URL(redirectUrlInput).origin
 				: existing.app_url || new URL(redirectUrlInput).origin;
 
 		let nextEnvs: EnvInput[];
@@ -468,7 +456,7 @@ export async function handleAppsRoute(
 			? body.backgroundColor.trim()
 			: existing.background_color;
 		const logoUrl =
-			typeof body.logoUrl === 'string' && body.logoUrl.trim()
+			typeof body.logoUrl === 'string' && isSafeHttpUrl(body.logoUrl.trim())
 				? body.logoUrl.trim()
 				: existing.logo_url;
 		const adminOnly =

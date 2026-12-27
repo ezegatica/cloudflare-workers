@@ -21,9 +21,15 @@ function getTargets(env: Env): Target[] {
 	];
 }
 
+const SECURITY_HEADERS: Record<string, string> = {
+	'X-Content-Type-Options': 'nosniff',
+	'X-Frame-Options': 'DENY',
+	'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
 export default {
 	fetch(req, env, ctx) {
-		return new Response('https://qmp.ezegatica.com', { status: 200 });
+		return new Response('https://qmp.ezegatica.com', { status: 200, headers: SECURITY_HEADERS });
 	},
 	async scheduled(event, env, ctx): Promise<void> {
 		// Se chequean ambos ambientes siempre, aunque el primero falle.
@@ -113,7 +119,7 @@ async function getNeonInfo(env: Env, targets: Target[]): Promise<Record<string, 
 	}
 	try {
 		const headers = { Authorization: `Bearer ${env.NEON_API_KEY}`, Accept: 'application/json' };
-		const api = `https://console.neon.tech/api/v2/projects/${env.NEON_PROJECT_ID}`;
+		const api = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(env.NEON_PROJECT_ID)}`;
 		const [epRes, opRes] = await Promise.all([
 			fetch(`${api}/endpoints`, { headers }),
 			fetch(`${api}/operations?limit=100`, { headers }),

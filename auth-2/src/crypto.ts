@@ -13,6 +13,15 @@ function normalizePem(pem: string, label: 'PRIVATE KEY' | 'PUBLIC KEY'): string 
 	return `${header}\n${lines.join('\n')}\n${footer}`;
 }
 
+export function timingSafeEqual(a: string, b: string): boolean {
+	if (a.length !== b.length) return false;
+	let diff = 0;
+	for (let i = 0; i < a.length; i++) {
+		diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+	}
+	return diff === 0;
+}
+
 export async function sha256Bytes(input: string): Promise<Uint8Array> {
 	const data = new TextEncoder().encode(input);
 	const digest = await crypto.subtle.digest('SHA-256', data);
@@ -88,6 +97,9 @@ export async function toPublicUser(row: UserRow): Promise<PublicUser> {
 }
 
 export async function getKeyPair(env: Env) {
+	if (!env.PRIVATE_KEY_SECRET?.trim() || !env.PUBLIC_KEY?.trim()) {
+		throw new Error('Signing keys (PRIVATE_KEY_SECRET / PUBLIC_KEY) are not configured');
+	}
 	const privPem = normalizePem(env.PRIVATE_KEY_SECRET, 'PRIVATE KEY');
 	const pubPem = normalizePem(env.PUBLIC_KEY, 'PUBLIC KEY');
 	const kidPromise = sha256Base64Url(pubPem).then((h) => h.slice(0, 16));
@@ -177,7 +189,7 @@ export async function verifyLegacyHS256Token(
 ): Promise<{ valid: boolean; payload?: Record<string, unknown> }> {
 	try {
 		const secret = await env.USERS_KV.get('secret');
-		if (!secret) return { valid: false };
+		if (!secret || !secret.trim()) return { valid: false };
 		const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), {
 			algorithms: ['HS256'],
 		});
@@ -190,7 +202,10 @@ export async function verifyLegacyHS256Token(
 // --- AES-256-GCM Secret Encryption (for TOTP secrets stored in D1) ---
 
 async function deriveAesKey(env: Env): Promise<CryptoKey> {
-	const rawMaterial = env.ENCRYPTION_KEY || env.PRIVATE_KEY_SECRET;
+	const rawMaterial = env.ENCRYPTION_KEY?.trim() || env.PRIVATE_KEY_SECRET?.trim();
+	if (!rawMaterial) {
+		throw new Error('ENCRYPTION_KEY or PRIVATE_KEY_SECRET must be configured');
+	}
 	const keyBytes = await sha256Bytes(rawMaterial);
 	return crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, [
 		'encrypt',
@@ -303,11 +318,12 @@ export async function verifyTotpCode(
 	const normalized = code.replace(/\s+/g, '');
 	if (!/^\d{6}$/.test(normalized)) return false;
 	const step = Math.floor(Date.now() / 1000 / 30);
+	let matched = false;
 	for (let offset = -window; offset <= window; offset++) {
 		const expected = await hotp(secret, step + offset);
-		if (expected === normalized) return true;
+		if (timingSafeEqual(expected, normalized)) matched = true;
 	}
-	return false;
+	return matched;
 }
 
 export function buildOtpAuthUri(email: string, secret: string, issuer = 'Gati Auth'): string {

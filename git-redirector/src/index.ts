@@ -8,39 +8,75 @@
  * Learn more at https://developers.cloudflare.com/workers/
  */
 
-export interface Env {
-  // Example binding to KV. Learn more at https://developers.cloudflare.com/workers/runtime-apis/kv/
-  // MY_KV_NAMESPACE: KVNamespace;
-  //
-  // Example binding to Durable Object. Learn more at https://developers.cloudflare.com/workers/runtime-apis/durable-objects/
-  // MY_DURABLE_OBJECT: DurableObjectNamespace;
-  //
-  // Example binding to R2. Learn more at https://developers.cloudflare.com/workers/runtime-apis/r2/
-  // MY_BUCKET: R2Bucket;
+export interface Env {}
+
+const REPO_NAME_REGEX = /^[A-Za-z0-9._-]+$/;
+const SAFE_BRANCH_REGEX = /^[A-Za-z0-9._\/-]+$/;
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
+function isValidSegment(seg: string): boolean {
+  return Boolean(seg) && seg !== "." && seg !== ".." && !seg.includes("\\");
+}
+
+function redirectResponse(location: string, status: number): Response {
+  return new Response(null, {
+    status,
+    headers: {
+      Location: location,
+      ...SECURITY_HEADERS,
+    },
+  });
 }
 
 export default {
   async fetch(
     request: Request,
-    env: Env,
-    ctx: ExecutionContext
+    _env: Env,
+    _ctx: ExecutionContext
   ): Promise<Response> {
     const base = "https://github.com/ezegatica/";
     const statusCode = 301;
     const url = new URL(request.url);
     const { pathname, searchParams } = url;
-    const path = pathname.split("/");
-    const branch = searchParams.get('branch') || 'main';
+    const segments = pathname.split("/").filter(Boolean);
+    const repo = segments[0];
 
-    const firstPath = path[1];
-    const restPath = path.slice(2).join("/");
-
-    if (restPath) {
-      const destinationURL = base + firstPath + `/blob/${branch}/` + restPath;
-      return Response.redirect(destinationURL, statusCode);
-    } else {
-      const destinationURL = base + firstPath;
-      return Response.redirect(destinationURL, statusCode);
+    if (!repo || !isValidSegment(repo) || !REPO_NAME_REGEX.test(repo)) {
+      return redirectResponse("https://github.com/ezegatica", statusCode);
     }
+
+    const rawBranch = (searchParams.get("branch") || "main").trim();
+    const safeBranch =
+      rawBranch.length <= 128 &&
+      SAFE_BRANCH_REGEX.test(rawBranch) &&
+      !rawBranch.startsWith("-") &&
+      !rawBranch.includes("..") &&
+      rawBranch.split("/").every(isValidSegment)
+        ? rawBranch.split("/").map(encodeURIComponent).join("/")
+        : "main";
+
+    const restSegments = segments.slice(1);
+    if (restSegments.some((seg) => !isValidSegment(seg))) {
+      return new Response("Invalid path", { status: 400, headers: SECURITY_HEADERS });
+    }
+
+    const destination =
+      restSegments.length > 0
+        ? `${base}${encodeURIComponent(repo)}/blob/${safeBranch}/${restSegments.map(encodeURIComponent).join("/")}`
+        : `${base}${encodeURIComponent(repo)}`;
+
+    const parsedDest = new URL(destination);
+    if (
+      parsedDest.origin !== "https://github.com" ||
+      !parsedDest.pathname.startsWith("/ezegatica/")
+    ) {
+      return new Response("Invalid destination", { status: 400, headers: SECURITY_HEADERS });
+    }
+
+    return redirectResponse(parsedDest.toString(), statusCode);
   },
 };

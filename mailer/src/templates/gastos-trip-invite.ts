@@ -1,4 +1,4 @@
-import { escapeHtml, formatDateAR } from './shared/layout';
+import { escapeHtml, formatDateAR, sanitizeUrl } from './shared/layout';
 
 export interface GastosTripInviteParams {
   inviterName: string;
@@ -18,7 +18,7 @@ export function renderGastosTripInvite(params: GastosTripInviteParams): {
   const safeTrip = escapeHtml(params.tripName);
   const safeStart = escapeHtml(params.startDateLabel);
   const safeEnd = escapeHtml(params.endDateLabel);
-  const safeUrl = escapeHtml(params.inviteUrl);
+  const safeUrl = sanitizeUrl(params.inviteUrl);
   const safeExpires = escapeHtml(formatDateAR(params.expiresAtIso));
 
   const html = `<!DOCTYPE html>

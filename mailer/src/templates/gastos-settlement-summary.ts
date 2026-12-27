@@ -1,4 +1,4 @@
-import { escapeHtml } from './shared/layout';
+import { escapeHtml, sanitizeUrl } from './shared/layout';
 
 export interface GastosSettlementOutgoingItem {
   toName: string;
@@ -29,7 +29,7 @@ export function renderGastosSettlementSummary(
   const safeTrip = escapeHtml(params.tripName);
   const safeLabel = escapeHtml(params.settlementLabel);
   const safeCurrency = escapeHtml(params.currency);
-  const safeTripUrl = escapeHtml(params.tripUrl);
+  const safeTripUrl = sanitizeUrl(params.tripUrl);
   const badgeText = params.isFinal ? 'Liquidación final' : 'Liquidación parcial';
 
   const hasOutgoing = params.outgoing.length > 0;
