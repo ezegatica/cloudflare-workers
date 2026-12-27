@@ -12,6 +12,17 @@ import {
   type AuthVerifyEmailParams,
 } from './auth-verify-email';
 import {
+  gastosSettlementSummarySamples,
+  renderGastosSettlementSummary,
+  type GastosSettlementSummaryParams,
+} from './gastos-settlement-summary';
+import {
+  gastosTripInviteSamples,
+  redactGastosTripInviteParams,
+  renderGastosTripInvite,
+  type GastosTripInviteParams,
+} from './gastos-trip-invite';
+import {
   healthyQmpAlertSamples,
   renderHealthyQmpAlert,
   type HealthyQmpAlertParams,
@@ -31,6 +42,8 @@ export interface TemplateParamsMap {
   'auth-reset-password': AuthResetPasswordParams;
   'healthy-qmp-alert': HealthyQmpAlertParams;
   'spotify-token-alert': SpotifyTokenAlertParams;
+  'gastos-trip-invite': GastosTripInviteParams;
+  'gastos-settlement-summary': GastosSettlementSummaryParams;
 }
 
 export type TemplateId = keyof TemplateParamsMap;
@@ -124,6 +137,39 @@ export const TEMPLATES: { [K in TemplateId]: TemplateDefinition<K> } = {
       },
     },
     sampleVariants: spotifyTokenAlertSamples,
+  },
+  'gastos-trip-invite': {
+    id: 'gastos-trip-invite',
+    name: 'Invitación a viaje (Gastos)',
+    description: 'Enlace de un solo uso para invitar a una persona a un viaje en Gastos.',
+    defaultSender: 'no-reply-gastos',
+    defaultPreviewMode: 'redirect',
+    sensitive: true,
+    allowRetry: false,
+    latestVersion: 1,
+    versions: {
+      1: {
+        render: renderGastosTripInvite,
+        redactParams: redactGastosTripInviteParams,
+      },
+    },
+    sampleVariants: gastosTripInviteSamples,
+  },
+  'gastos-settlement-summary': {
+    id: 'gastos-settlement-summary',
+    name: 'Resumen de liquidación (Gastos)',
+    description: 'Resumen con transferencias a realizar y a recibir de una liquidación en Gastos.',
+    defaultSender: 'no-reply-gastos',
+    defaultPreviewMode: 'redirect',
+    sensitive: false,
+    allowRetry: true,
+    latestVersion: 1,
+    versions: {
+      1: {
+        render: renderGastosSettlementSummary,
+      },
+    },
+    sampleVariants: gastosSettlementSummarySamples,
   },
 };
 

@@ -3,6 +3,8 @@ import { authenticateRequest } from './session.helper';
 
 const SVIX_MAX_SKEW_SECONDS = 300;
 const VALID_MODE_OVERRIDES = new Set(['default', 'sink', 'redirect', 'disabled']);
+const KEY_ID_REGEX = /^[0-9a-f]{16}$/;
+const KEY_HASH_REGEX = /^[0-9a-f]{64}$/;
 
 function decodeBase64(b64: string): Uint8Array {
 	const bin = atob(b64);
@@ -164,6 +166,81 @@ export async function handleEmailsRoute(
 	if (pathname === '/api/admin/emails/templates' && request.method === 'GET') {
 		const data = await env.MAILER.listTemplates();
 		return jsonResponse(data, 200, request);
+	}
+
+	if (pathname === '/api/admin/emails/keys' && request.method === 'GET') {
+		const keys = await env.MAILER.listApiKeys();
+		return jsonResponse({ keys }, 200, request);
+	}
+
+	if (pathname === '/api/admin/emails/keys' && request.method === 'POST') {
+		const body = (await request.json().catch(() => null)) as {
+			id?: unknown;
+			keyPrefix?: unknown;
+			keyHash?: unknown;
+			name?: unknown;
+			sourceApp?: unknown;
+			allowedTemplates?: unknown;
+			allowedSenders?: unknown;
+			allowedEnvironments?: unknown;
+			expiresInDays?: unknown;
+		} | null;
+
+		if (!body || typeof body !== 'object') {
+			return errorResponse('Invalid JSON payload', 400, request);
+		}
+		if (typeof body.id !== 'string' || !KEY_ID_REGEX.test(body.id)) {
+			return errorResponse('id must be 16 lowercase hex characters', 400, request);
+		}
+		if (typeof body.keyHash !== 'string' || !KEY_HASH_REGEX.test(body.keyHash)) {
+			return errorResponse('keyHash must be 64 lowercase hex characters', 400, request);
+		}
+
+		let expiresAt: number | null = null;
+		if (body.expiresInDays !== undefined && body.expiresInDays !== null) {
+			if (
+				typeof body.expiresInDays !== 'number' ||
+				!Number.isFinite(body.expiresInDays) ||
+				body.expiresInDays <= 0
+			) {
+				return errorResponse('expiresInDays must be a positive number', 400, request);
+			}
+			expiresAt = Date.now() + Math.floor(body.expiresInDays * 86_400_000);
+		}
+
+		const res = await env.MAILER.createApiKey({
+			id: body.id,
+			keyPrefix: typeof body.keyPrefix === 'string' ? body.keyPrefix : undefined,
+			keyHash: body.keyHash,
+			name: typeof body.name === 'string' ? body.name : '',
+			sourceApp: typeof body.sourceApp === 'string' ? body.sourceApp : '',
+			allowedTemplates: Array.isArray(body.allowedTemplates)
+				? (body.allowedTemplates as string[])
+				: [],
+			allowedSenders: Array.isArray(body.allowedSenders)
+				? (body.allowedSenders as string[])
+				: [],
+			allowedEnvironments: Array.isArray(body.allowedEnvironments)
+				? (body.allowedEnvironments as string[])
+				: [],
+			createdBy: auth.user.email,
+			expiresAt,
+		});
+
+		if (!res.ok) {
+			return errorResponse(res.error || 'Failed to create API key', 400, request);
+		}
+		return jsonResponse({ record: res.record }, 201, request);
+	}
+
+	const keyMatch = /^\/api\/admin\/emails\/keys\/([0-9a-f]{16})$/.exec(pathname);
+	if (keyMatch && request.method === 'DELETE') {
+		const id = keyMatch[1];
+		const res = await env.MAILER.revokeApiKey(id);
+		if (!res.ok) {
+			return errorResponse(res.error || 'API key not found', res.status || 404, request);
+		}
+		return jsonResponse({ revoked: true, id }, 200, request);
 	}
 
 	const templateMatch = /^\/api\/admin\/emails\/templates\/([a-z0-9-]+)$/.exec(pathname);

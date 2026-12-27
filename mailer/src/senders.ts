@@ -3,6 +3,7 @@ export const SENDERS = {
   'alerts-robot': 'Alertas Sistemas <alerts@robot.ezegatica.com>',
   'alerts-qmp': 'Alertas Sistemas: qmp <alerts@robot.ezegatica.com>',
   'alerts-spotify': 'Alertas Sistemas: spotify <alerts@robot.ezegatica.com>',
+  'no-reply-gastos': 'Gastos <no-reply@robot.ezegatica.com>',
   'no-reply-gati': 'Eze Gatica <no-reply@ezegatica.com>',
 } as const;
 

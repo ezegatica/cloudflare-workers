@@ -1,6 +1,14 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import {
+  createApiKeyRecord,
+  listApiKeyRecords,
+  revokeApiKeyRecord,
+  type CreateApiKeyInput,
+  type MailerApiKeyRecord,
+} from './api-keys';
+import { handleSendHttpRequest } from './http-send';
 import { resolveEffectiveMode, type EmailEnvironment } from './mode';
-export type { EmailEnvironment };
+export type { EmailEnvironment, CreateApiKeyInput, MailerApiKeyRecord };
 import { isLocalPreviewAllowed, handleLocalPreview } from './preview';
 import {
   isValidSenderId,
@@ -170,7 +178,11 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
     if (isLocalPreviewAllowed(request, this.env.ENABLE_LOCAL_PREVIEW)) {
       return handleLocalPreview(request);
     }
-    return new Response('Not Found', { status: 404 });
+    return handleSendHttpRequest(request, {
+      db: this.env.MAILER_DB,
+      waitUntil: (promise) => this.ctx.waitUntil(promise),
+      send: (input) => this.send(input),
+    });
   }
 
   async send<T extends TemplateId>(
@@ -908,5 +920,21 @@ export default class MailerWorker extends WorkerEntrypoint<Env> {
       .run();
 
     return { ok: true, updated: res.meta?.changes ?? 0 };
+  }
+
+  async createApiKey(
+    input: CreateApiKeyInput
+  ): Promise<{ ok: true; record: MailerApiKeyRecord } | { ok: false; error: string }> {
+    return createApiKeyRecord(this.env.MAILER_DB, input);
+  }
+
+  async listApiKeys(): Promise<MailerApiKeyRecord[]> {
+    return listApiKeyRecords(this.env.MAILER_DB);
+  }
+
+  async revokeApiKey(
+    id: string
+  ): Promise<{ ok: true; revoked: true } | { ok: false; status: 404; error: string }> {
+    return revokeApiKeyRecord(this.env.MAILER_DB, id);
   }
 }
