@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Lock, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { sanitizeHttpUrl } from '../lib/api';
 import { AsciiBackground } from './AsciiBackground';
 
 interface AuthShellProps {
@@ -33,7 +34,7 @@ export function AuthShell({
 			<div className="relative z-10 sm:mx-auto sm:w-full sm:max-w-md">
 				<img
 					className="mx-auto h-24 w-auto rounded-xl object-contain"
-					src={logoUrl}
+					src={sanitizeHttpUrl(logoUrl) || 'https://ezegatica.com/assets/images/logo-256.png'}
 					alt={title}
 				/>
 				<h2 className="mt-6 text-center text-2xl font-bold leading-9 tracking-tight text-white">

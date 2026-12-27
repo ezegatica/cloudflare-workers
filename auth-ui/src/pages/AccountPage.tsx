@@ -7,7 +7,7 @@ import { AccountProfileTab } from '../components/AccountProfileTab';
 import { AccountSecurityTab } from '../components/AccountSecurityTab';
 import { AccountSessionsTab } from '../components/AccountSessionsTab';
 import { useAppConfig } from '../hooks/useAppConfig';
-import { apiFetch, type PublicUser } from '../lib/api';
+import { apiFetch, isSafeReturnUrl, type PublicUser } from '../lib/api';
 
 type Tab = 'profile' | 'apps' | 'security' | 'sessions';
 
@@ -15,7 +15,8 @@ export function AccountPage() {
 	const navigate = useNavigate();
 	const [searchParams] = useSearchParams();
 	const { app } = useAppConfig();
-	const returnTo = searchParams.get('return_to');
+	const rawReturnTo = searchParams.get('return_to');
+	const returnTo = isSafeReturnUrl(rawReturnTo) ? rawReturnTo : null;
 
 	const [tab, setTab] = useState<Tab>(() => {
 		const t = searchParams.get('tab');

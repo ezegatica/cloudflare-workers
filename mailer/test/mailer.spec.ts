@@ -12,7 +12,7 @@ import {
 } from '../src/api-keys';
 import { handleSendHttpRequest } from '../src/http-send';
 import { isValidSenderId, resolveSenderAddress } from '../src/senders';
-import { htmlToPlainText } from '../src/templates/shared/layout';
+import { htmlToPlainText, sanitizeUrl } from '../src/templates/shared/layout';
 import {
   renderTemplate,
   renderTemplateVersion,
@@ -696,5 +696,81 @@ describe('effective mode resolution', () => {
         modeOverride: 'sink',
       })
     ).toBe('sink');
+  });
+});
+
+describe('mailer security hardening', () => {
+  it('sanitizes non-http(s) URLs in templates and escapes dangerous characters', () => {
+    expect(sanitizeUrl('javascript:alert(1)')).toBe('#');
+    expect(sanitizeUrl('data:text/html,<script>alert(1)</script>')).toBe('#');
+    expect(sanitizeUrl('https://gastos.ezegatica.com/viaje/1')).toBe(
+      'https://gastos.ezegatica.com/viaje/1'
+    );
+
+    const rendered = renderTemplate('gastos-trip-invite', {
+      inviterName: '<b>Ana</b>',
+      tripName: 'Trip',
+      startDateLabel: '1 mar',
+      endDateLabel: '2 mar',
+      inviteUrl: 'javascript:alert(1)',
+      inviteToken: 'tok',
+      expiresAtIso: '2027-01-10T15:00:00.000Z',
+    });
+    expect(rendered.html).not.toContain('javascript:');
+    expect(rendered.html).toContain('href="#"');
+    expect(rendered.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+  });
+
+  it('adds security headers and rejects CRLF injection on POST /api/send', async () => {
+    const keyId = '1122334455667788';
+    const keySecret = 'd'.repeat(64);
+    const mock = createMockD1();
+    const fixedNow = Date.UTC(2026, 11, 27, 2, 0, 0);
+    await createApiKeyRecord(
+      mock.db,
+      {
+        id: keyId,
+        keyHash: await sha256Hex(keySecret),
+        name: 'Sec key',
+        sourceApp: 'gastos',
+        allowedTemplates: ['gastos-trip-invite'],
+        allowedSenders: ['no-reply-gastos'],
+        allowedEnvironments: ['production'],
+        createdBy: 'admin@example.com',
+      },
+      fixedNow - 10_000
+    );
+
+    const res404 = await handleSendHttpRequest(new Request('https://tuco.eze.net.ar/'), {
+      db: mock.db,
+      nowMs: () => fixedNow,
+      send: async () => ({ ok: true, logId: 'x', status: 'sent' }),
+    });
+    expect(res404.status).toBe(404);
+    expect(res404.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res404.headers.get('X-Frame-Options')).toBe('DENY');
+
+    const crlfRes = await handleSendHttpRequest(
+      new Request('https://tuco.eze.net.ar/api/send', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer tuco_mk_${keyId}.${keySecret}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          template: 'gastos-trip-invite',
+          templateVersion: 1,
+          to: 'victim@example.com\r\nBcc: evil@example.com',
+          params: {},
+        }),
+      }),
+      {
+        db: mock.db,
+        nowMs: () => fixedNow,
+        send: async () => ({ ok: true, logId: 'x', status: 'sent' }),
+      }
+    );
+    expect(crlfRes.status).toBe(400);
+    expect(crlfRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });
 });

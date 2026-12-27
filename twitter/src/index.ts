@@ -13,70 +13,85 @@
 
 import { fetchTweet } from "./react-tweet";
 
+const TWEET_ID_REGEX = /^[0-9]{1,40}$/;
+const SECURITY_HEADERS: Record<string, string> = {
+	"X-Content-Type-Options": "nosniff",
+	"X-Frame-Options": "DENY",
+	"Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+	return new Response(JSON.stringify(body), {
+		status,
+		headers: {
+			"Content-Type": "application/json; charset=utf-8",
+			...SECURITY_HEADERS,
+		},
+	});
+}
+
+function isSafeTwitterVideoUrl(raw: string): boolean {
+	try {
+		const parsed = new URL(raw);
+		return (
+			parsed.protocol === "https:" &&
+			(parsed.hostname === "twimg.com" || parsed.hostname.endsWith(".twimg.com"))
+		);
+	} catch {
+		return false;
+	}
+}
+
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
-		// return new Response('Hello World!');
 		const url = new URL(request.url);
 		const path = url.pathname.split("/");
 		const tweetId = path[3];
 		const useApi = url.searchParams.get('api');
 		const useUrl = url.searchParams.get('url');
 
-		if (!tweetId) {
-			return Response.json({ error: "No tweet id found" }, { status: 400 });
+		if (!tweetId || !TWEET_ID_REGEX.test(tweetId)) {
+			return jsonResponse({ error: "Invalid or missing tweet id" }, 400);
 		}
 
-		const promise = fetchTweet(tweetId, {
-			headers: {
-				"User-Agent": "PostmanRuntime/7.37.3",
-				Accept: "*/*",
-				"Accept-Encoding": "gzip, deflate, br",
-				Connection: "keep-alive",
-				"cache-control": "no-cache"
-			},
-		});
+		let tweet;
+		try {
+			const promise = fetchTweet(tweetId, {
+				headers: {
+					"User-Agent": "PostmanRuntime/7.37.3",
+					Accept: "*/*",
+					"Accept-Encoding": "gzip, deflate, br",
+					Connection: "keep-alive",
+					"cache-control": "no-cache"
+				},
+			});
 
-		ctx.waitUntil(promise);
-
-		const tweet = await promise;
+			ctx.waitUntil(promise);
+			tweet = await promise;
+		} catch {
+			return jsonResponse({ error: "Failed to fetch tweet" }, 502);
+		}
 
 		let bitrate = 0;
-		let hq_video_url = null;
-		/* 
-
-		try {
-			for (var j = 0; j < tweet.extended_entities.media[0].video_info.variants.length; j++) {
-				if (tweet.extended_entities.media[0].video_info.variants[j].bitrate) {
-					if (tweet.extended_entities.media[0].video_info.variants[j].bitrate > bitrate) {
-						bitrate = tweet.extended_entities.media[0].video_info.variants[j].bitrate;
-						hq_video_url = tweet.extended_entities.media[0].video_info.variants[j].url;
-					}
-				}
-			}
-		} catch (error) {
-			return Response.json({error: "Tweet is not a video"}, {status: 400});
-		}
-		*/
-
-		// return Response.json(tweet);
+		let hq_video_url: string | null = null;
 
 		if (useApi && useApi === 'true') {
-			return Response.json(tweet);
+			return jsonResponse(tweet);
 		}
 
 		if ('tombstone' in tweet && tweet.tombstone) {
-			return Response.json({ tweetId, tombstone: true, error: "Tombstones (for the unaware, that's the grey banners like 'This Tweet was deleted by the Tweet author.' or 'You’re unable to view this Tweet because this account owner limits who can view their Tweets.' that you might see in place of an actual tweet) are currently discarded entirely. Yielding a snscrape.modules.twitter.TweetTombstone item for them would likely be a better option. It should always be possible to infer the tweet ID from the context." }, { status: 400 });
+			return jsonResponse({ tweetId, tombstone: true, error: "Tombstone tweet" }, 400);
 		}
 
 		if ('notFound' in tweet && tweet.notFound) {
-			return Response.json({ tweetId, notFound: true, error: "Tweet not found" }, { status: 404 });
+			return jsonResponse({ tweetId, notFound: true, error: "Tweet not found" }, 404);
 		}
 
 		if ('data' in tweet && tweet.data.mediaDetails && tweet.data.mediaDetails[0] && tweet.data.mediaDetails[0].type === "video") {
 			try {
 				for (let j = 0; j < tweet.data.mediaDetails[0].video_info.variants.length; j++) {
 					const video = tweet.data.mediaDetails[0].video_info.variants[j];
-					if (video.bitrate) {
+					if (video.bitrate && typeof video.url === 'string' && isSafeTwitterVideoUrl(video.url)) {
 						if (video.bitrate > bitrate) {
 							bitrate = video.bitrate;
 							hq_video_url = video.url;
@@ -85,18 +100,24 @@ export default {
 				}
 
 				if (hq_video_url === null) {
-					return Response.json({ error: "No video found" }, { status: 400 });
+					return jsonResponse({ error: "No video found" }, 400);
 				}
 
 				if (useUrl && useUrl === 'true') {
-					return Response.json({url: hq_video_url});
+					return jsonResponse({ url: hq_video_url });
 				}
-				return Response.redirect(hq_video_url, 307);
+				return new Response(null, {
+					status: 307,
+					headers: {
+						Location: hq_video_url,
+						...SECURITY_HEADERS,
+					},
+				});
 
-			} catch (error) {
-				return Response.json({ error: "Tweet is not a video" }, { status: 400 });
+			} catch {
+				return jsonResponse({ error: "Tweet is not a video" }, 400);
 			}
-		} 
-		return Response.json({ tweetId, notFound: true, error: "Tweet not found" }, { status: 404 });		
+		}
+		return jsonResponse({ tweetId, notFound: true, error: "Tweet not found" }, 404);
 	},
 } satisfies ExportedHandler<Env>;

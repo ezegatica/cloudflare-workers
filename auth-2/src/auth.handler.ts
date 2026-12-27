@@ -7,6 +7,7 @@ import {
 	sha256Base64Url,
 	sha256Hex,
 	signAccessToken,
+	timingSafeEqual,
 	toPublicUser,
 	verifyTotpCode,
 } from './crypto';
@@ -28,6 +29,7 @@ import {
 	isAllowedOrigin,
 	jsonResponse,
 	parseCookies,
+	SECURITY_HEADERS,
 	serializeCookie,
 } from './http';
 import {
@@ -68,6 +70,37 @@ interface MfaChallengePayload {
 	state?: string;
 	codeChallenge?: string;
 	codeChallengeMethod?: string;
+	attempts?: number;
+}
+
+const MFA_MAX_ATTEMPTS = 5;
+
+function getClientIp(request: Request): string {
+	return (
+		request.headers.get('CF-Connecting-IP') ||
+		request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+		'unknown'
+	);
+}
+
+async function checkAuthRateLimit(
+	env: Env,
+	bucket: string,
+	identifier: string,
+	maxAttempts: number,
+	windowSeconds: number
+): Promise<boolean> {
+	const windowId = Math.floor(Date.now() / 1000 / windowSeconds);
+	const key = `auth_rl:${bucket}:${identifier}:${windowId}`;
+	const raw = await env.USERS_KV.get(key);
+	const count = raw ? Number.parseInt(raw, 10) : 0;
+	if (Number.isFinite(count) && count >= maxAttempts) {
+		return false;
+	}
+	await env.USERS_KV.put(key, String((Number.isFinite(count) ? count : 0) + 1), {
+		expirationTtl: Math.max(60, windowSeconds * 2),
+	});
+	return true;
 }
 
 interface PasskeyChallengePayload {
@@ -172,6 +205,7 @@ export async function handleAuthRoute(
 			headers: {
 				'Content-Type': 'text/plain',
 				'Cache-Control': 'public, max-age=3600',
+				...SECURITY_HEADERS,
 				...buildCorsHeaders(request),
 			},
 		});
@@ -182,6 +216,7 @@ export async function handleAuthRoute(
 		return new Response(env.CERT_PEM, {
 			headers: {
 				'Content-Type': 'text/plain',
+				...SECURITY_HEADERS,
 				...buildCorsHeaders(request),
 			},
 		});
@@ -261,6 +296,10 @@ export async function handleAuthRoute(
 
 	// --- Register (POST /api/auth/register) ---
 	if (pathname === '/api/auth/register' && request.method === 'POST') {
+		const ip = getClientIp(request);
+		if (!(await checkAuthRateLimit(env, 'register_ip', ip, 10, 3600))) {
+			return errorResponse('Too many registration attempts. Please try again later.', 429, request);
+		}
 		const body = (await request.json().catch(() => null)) as {
 			email?: string;
 			password?: string;
@@ -275,8 +314,8 @@ export async function handleAuthRoute(
 		if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
 			return errorResponse('Invalid email address', 400, request);
 		}
-		if (password.length < 8) {
-			return errorResponse('Password must be at least 8 characters', 400, request);
+		if (password.length < 8 || password.length > 128) {
+			return errorResponse('Password must be between 8 and 128 characters', 400, request);
 		}
 
 		if (appId) {
@@ -354,8 +393,18 @@ export async function handleAuthRoute(
 
 		const email = body?.email?.trim().toLowerCase() || '';
 		const password = body?.password || '';
-		if (!email || !password) {
+		if (!email || !password || password.length > 128) {
 			return errorResponse('Email and password are required', 400, request);
+		}
+
+		const ip = getClientIp(request);
+		const ipAllowed = await checkAuthRateLimit(env, 'login_ip', ip, 30, 60);
+		if (!ipAllowed) {
+			return errorResponse('Too many login attempts. Please wait a minute.', 429, request);
+		}
+		const userAllowed = await checkAuthRateLimit(env, 'login_user', `${ip}:${email}`, 15, 300);
+		if (!userAllowed) {
+			return errorResponse('Too many login attempts for this account. Please wait a few minutes.', 429, request);
 		}
 
 		const user = await getUserByEmail(env, email);
@@ -430,7 +479,13 @@ export async function handleAuthRoute(
 
 		const raw = await env.USERS_KV.get(`mfa_challenge:${body.mfaToken}`);
 		if (!raw) return errorResponse('2FA session expired', 400, request);
-		const challenge = JSON.parse(raw) as MfaChallengePayload;
+		let challenge: MfaChallengePayload;
+		try {
+			challenge = JSON.parse(raw) as MfaChallengePayload;
+		} catch {
+			await env.USERS_KV.delete(`mfa_challenge:${body.mfaToken}`);
+			return errorResponse('2FA session expired', 400, request);
+		}
 
 		const user = await getUserById(env, challenge.userId);
 		if (!user || !user.totp_secret_enc) {
@@ -442,18 +497,41 @@ export async function handleAuthRoute(
 
 		if (!verified && user.totp_recovery_codes) {
 			const codeHash = await sha256Hex(body.code.trim().toUpperCase());
-			const codes = JSON.parse(user.totp_recovery_codes) as string[];
-			const idx = codes.indexOf(codeHash);
-			if (idx !== -1) {
-				verified = true;
-				codes.splice(idx, 1);
-				await env.USERS_DB.prepare('UPDATE users SET totp_recovery_codes = ? WHERE id = ?')
-					.bind(JSON.stringify(codes), user.id)
-					.run();
+			try {
+				const codes = JSON.parse(user.totp_recovery_codes) as string[];
+				if (Array.isArray(codes)) {
+					let matchedIdx = -1;
+					for (let i = 0; i < codes.length; i++) {
+						if (typeof codes[i] === 'string' && timingSafeEqual(codes[i], codeHash)) {
+							matchedIdx = i;
+						}
+					}
+					if (matchedIdx !== -1) {
+						verified = true;
+						codes.splice(matchedIdx, 1);
+						await env.USERS_DB.prepare('UPDATE users SET totp_recovery_codes = ? WHERE id = ?')
+							.bind(JSON.stringify(codes), user.id)
+							.run();
+					}
+				}
+			} catch {
+				verified = false;
 			}
 		}
 
-		if (!verified) return errorResponse('Invalid 2FA code', 401, request);
+		if (!verified) {
+			const nextAttempts = (challenge.attempts ?? 0) + 1;
+			if (nextAttempts >= MFA_MAX_ATTEMPTS) {
+				await env.USERS_KV.delete(`mfa_challenge:${body.mfaToken}`);
+				return errorResponse('Too many invalid 2FA attempts. Please sign in again.', 429, request);
+			}
+			await env.USERS_KV.put(
+				`mfa_challenge:${body.mfaToken}`,
+				JSON.stringify({ ...challenge, attempts: nextAttempts }),
+				{ expirationTtl: 300 }
+			);
+			return errorResponse('Invalid 2FA code', 401, request);
+		}
 
 		await env.USERS_KV.delete(`mfa_challenge:${body.mfaToken}`);
 		return completeLoginResponse({
@@ -471,6 +549,10 @@ export async function handleAuthRoute(
 
 	// --- Email Verification (POST /api/auth/verify-email) ---
 	if (pathname === '/api/auth/verify-email' && request.method === 'POST') {
+		const ip = getClientIp(request);
+		if (!(await checkAuthRateLimit(env, 'verify_email_ip', ip, 20, 60))) {
+			return errorResponse('Too many verification attempts. Please wait a minute.', 429, request);
+		}
 		const body = (await request.json().catch(() => null)) as { token?: string } | null;
 		if (!body?.token) return errorResponse('Verification token is required', 400, request);
 
@@ -566,12 +648,16 @@ export async function handleAuthRoute(
 
 	// --- Reset Password (POST /api/auth/reset-password) ---
 	if (pathname === '/api/auth/reset-password' && request.method === 'POST') {
+		const ip = getClientIp(request);
+		if (!(await checkAuthRateLimit(env, 'reset_password_ip', ip, 20, 60))) {
+			return errorResponse('Too many reset attempts. Please wait a minute.', 429, request);
+		}
 		const body = (await request.json().catch(() => null)) as {
 			token?: string;
 			newPassword?: string;
 		} | null;
-		if (!body?.token || !body?.newPassword || body.newPassword.length < 8) {
-			return errorResponse('Token and password (min 8 chars) are required', 400, request);
+		if (!body?.token || !body?.newPassword || body.newPassword.length < 8 || body.newPassword.length > 128) {
+			return errorResponse('Token and password (8-128 chars) are required', 400, request);
 		}
 
 		const tokenHash = await sha256Hex(body.token);
@@ -834,6 +920,7 @@ export async function handleAuthRoute(
 			const mfaPayload: MfaChallengePayload = {
 				userId: user.id,
 				appId: parsedState.appId,
+				environment: parsedState.environment,
 				redirectUri: parsedState.redirectUri,
 				state: parsedState.state,
 				codeChallenge: parsedState.codeChallenge,
@@ -1051,7 +1138,7 @@ export async function handleAuthRoute(
 					return errorResponse('Unsupported code_challenge_method', 400, request);
 				}
 				const computed = await sha256Base64Url(body.code_verifier);
-				if (computed !== row.code_challenge) {
+				if (!timingSafeEqual(computed, row.code_challenge)) {
 					return errorResponse('Invalid PKCE code_verifier', 400, request);
 				}
 			}
@@ -1140,7 +1227,7 @@ export async function handleAuthRoute(
 			}
 
 			const candidateHash = await sha256Hex(secret);
-			if (candidateHash !== storedHash) {
+			if (!timingSafeEqual(candidateHash, storedHash)) {
 				// Possible token reuse: revoke immediately
 				await env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ?')
 					.bind(jti)
@@ -1237,7 +1324,7 @@ export async function handleAuthRoute(
 			const jti = body.refresh_token.slice(0, dotIdx);
 			const secret = body.refresh_token.slice(dotIdx + 1);
 			const storedHash = await env.USERS_KV.get(`rt_hash:${jti}`);
-			if (storedHash && (await sha256Hex(secret)) === storedHash) {
+			if (storedHash && timingSafeEqual(await sha256Hex(secret), storedHash)) {
 				await Promise.all([
 					env.USERS_DB.prepare('UPDATE tokens SET revoked = 1 WHERE jti = ?').bind(jti).run(),
 					env.USERS_KV.delete(`rt_hash:${jti}`),
@@ -1262,20 +1349,30 @@ export async function handleAuthRoute(
 			if (returnTo) {
 				try {
 					const parsed = new URL(returnTo);
-					if (isAllowedOrigin(parsed.origin)) {
+					if (
+						isAllowedOrigin(parsed.origin) &&
+						!parsed.username &&
+						!parsed.password &&
+						!returnTo.includes('\\')
+					) {
 						target = parsed.toString();
 					}
 				} catch {
 					// keep default login URL
 				}
 			}
-			const headers = new Headers({ Location: target });
+			const headers = new Headers({
+				Location: target,
+				...SECURITY_HEADERS,
+			});
 			clearSsoCookiesOnHeaders(headers, request);
 			return new Response(null, { status: 302, headers });
 		}
 
 		const headers = new Headers({
 			'Content-Type': 'application/json',
+			...SECURITY_HEADERS,
+			'Cache-Control': 'no-store',
 			...buildCorsHeaders(request),
 		});
 		clearSsoCookiesOnHeaders(headers, request);
@@ -1295,7 +1392,7 @@ export async function handleAuthRoute(
 			const jti = body.refresh_token.slice(0, dotIdx);
 			const secret = body.refresh_token.slice(dotIdx + 1);
 			const storedHash = await env.USERS_KV.get(`rt_hash:${jti}`);
-			if (!storedHash || (await sha256Hex(secret)) !== storedHash) {
+			if (!storedHash || !timingSafeEqual(await sha256Hex(secret), storedHash)) {
 				return errorResponse('Invalid refresh token', 401, request);
 			}
 			await Promise.all([

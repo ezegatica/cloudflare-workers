@@ -38,6 +38,12 @@ export interface HttpSendDeps {
   }>;
 }
 
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
 function jsonResponse(
   body: Record<string, unknown>,
   status: number,
@@ -47,6 +53,8 @@ function jsonResponse(
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...SECURITY_HEADERS,
       ...extraHeaders,
     },
   });
@@ -54,6 +62,10 @@ function jsonResponse(
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasControlChars(value: string): boolean {
+  return /[\r\n\u0000-\u001f\u007f]/.test(value);
 }
 
 function parseRecipients(to: unknown): string[] | null {
@@ -64,7 +76,7 @@ function parseRecipients(to: unknown): string[] | null {
   for (const item of rawList) {
     if (typeof item !== 'string') return null;
     const trimmed = item.trim();
-    if (!trimmed) return null;
+    if (!trimmed || trimmed.length > 320 || hasControlChars(trimmed)) return null;
     cleaned.push(trimmed);
   }
   if (cleaned.length < 1 || cleaned.length > MAX_RECIPIENTS) return null;
@@ -77,7 +89,7 @@ export async function handleSendHttpRequest(
 ): Promise<Response> {
   const url = new URL(request.url);
   if (url.pathname !== '/api/send' || request.method !== 'POST') {
-    return new Response('Not Found', { status: 404 });
+    return new Response('Not Found', { status: 404, headers: SECURITY_HEADERS });
   }
 
   const now = deps.nowMs ? deps.nowMs() : Date.now();
@@ -196,10 +208,12 @@ export async function handleSendHttpRequest(
   if (
     body.idempotencyKey !== undefined &&
     body.idempotencyKey !== null &&
-    typeof body.idempotencyKey !== 'string'
+    (typeof body.idempotencyKey !== 'string' ||
+      body.idempotencyKey.length > 256 ||
+      hasControlChars(body.idempotencyKey))
   ) {
     return jsonResponse(
-      { ok: false, error: 'idempotencyKey must be a string if provided' },
+      { ok: false, error: 'idempotencyKey must be a valid string (max 256 chars) if provided' },
       400
     );
   }
@@ -207,10 +221,12 @@ export async function handleSendHttpRequest(
   if (
     body.replyTo !== undefined &&
     body.replyTo !== null &&
-    typeof body.replyTo !== 'string'
+    (typeof body.replyTo !== 'string' ||
+      body.replyTo.length > 320 ||
+      hasControlChars(body.replyTo))
   ) {
     return jsonResponse(
-      { ok: false, error: 'replyTo must be a string if provided' },
+      { ok: false, error: 'replyTo must be a valid email string if provided' },
       400
     );
   }

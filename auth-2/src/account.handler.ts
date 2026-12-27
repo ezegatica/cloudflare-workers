@@ -6,6 +6,7 @@ import {
 	generateRecoveryCodes,
 	generateTotpSecret,
 	sha256Hex,
+	timingSafeEqual,
 	toPublicUser,
 	verifyTotpCode,
 } from './crypto';
@@ -105,8 +106,8 @@ export async function handleAccountRoute(
 			currentPassword?: string;
 			newPassword?: string;
 		} | null;
-		if (!body?.newPassword || body.newPassword.length < 8) {
-			return errorResponse('New password must be at least 8 characters', 400, request);
+		if (!body?.newPassword || body.newPassword.length < 8 || body.newPassword.length > 128) {
+			return errorResponse('New password must be between 8 and 128 characters', 400, request);
 		}
 
 		if (user.password) {
@@ -346,8 +347,18 @@ export async function handleAccountRoute(
 
 		if (!verified && user.totp_recovery_codes) {
 			const codeHash = await sha256Hex(body.code.trim().toUpperCase());
-			const list = JSON.parse(user.totp_recovery_codes) as string[];
-			verified = list.includes(codeHash);
+			try {
+				const list = JSON.parse(user.totp_recovery_codes) as string[];
+				if (Array.isArray(list)) {
+					for (const candidate of list) {
+						if (typeof candidate === 'string' && timingSafeEqual(candidate, codeHash)) {
+							verified = true;
+						}
+					}
+				}
+			} catch {
+				verified = false;
+			}
 		}
 		if (!verified) return errorResponse('Invalid 2FA code', 401, request);
 

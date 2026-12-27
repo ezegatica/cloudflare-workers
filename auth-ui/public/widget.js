@@ -43,6 +43,37 @@ async function sha256Base64Url(value) {
   return base64UrlEncode(new Uint8Array(digest));
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHttpUrl(raw, fallback = '') {
+  if (typeof raw !== 'string' || !raw.trim()) return fallback;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  return fallback;
+}
+
+function timingSafeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 function getInitials(user) {
   const source = (user?.displayName || user?.email || '?').trim();
   const parts = source.split(/\s+/).filter(Boolean);
@@ -84,7 +115,8 @@ class GatiSsoWidget extends HTMLElement {
   }
 
   get issuer() {
-    return (this.getAttribute('issuer') || DEFAULT_ISSUER).replace(/\/$/, '');
+    const candidate = (this.getAttribute('issuer') || DEFAULT_ISSUER).replace(/\/$/, '');
+    return safeHttpUrl(candidate, DEFAULT_ISSUER).replace(/\/$/, '');
   }
 
   get environment() {
@@ -181,7 +213,7 @@ class GatiSsoWidget extends HTMLElement {
         const rawPkce = sessionStorage.getItem(this._pkceKey);
         sessionStorage.removeItem(this._pkceKey);
         const pkce = rawPkce ? JSON.parse(rawPkce) : null;
-        if (!pkce || pkce.state !== state) {
+        if (!pkce || !pkce.state || !timingSafeEqual(pkce.state, state)) {
           throw new Error('Invalid OAuth state');
         }
 
@@ -510,29 +542,29 @@ class GatiSsoWidget extends HTMLElement {
           <button type="button" class="pill" id="gati-pill" aria-expanded="${this._menuOpen}" aria-haspopup="menu">
             <span class="avatar">
               ${
-                user.avatarUrl
-                  ? `<img src="${user.avatarUrl}" alt="" />`
-                  : getInitials(user)
+                safeHttpUrl(user.avatarUrl)
+                  ? `<img src="${escapeHtml(safeHttpUrl(user.avatarUrl))}" alt="" />`
+                  : escapeHtml(getInitials(user))
               }
             </span>
             <span class="dot ${state === 'syncing' ? 'syncing' : ''}"></span>
-            <span class="status-label">${label || user.displayName || user.email}</span>
+            <span class="status-label">${escapeHtml(label || user.displayName || user.email)}</span>
           </button>
           ${
             this._menuOpen
               ? `
             <div class="menu" role="menu">
               <div class="menu-header">
-                ${user.displayName ? `<div class="menu-name">${user.displayName}</div>` : ''}
-                <div class="menu-email">${user.email || ''}</div>
+                ${user.displayName ? `<div class="menu-name">${escapeHtml(user.displayName)}</div>` : ''}
+                <div class="menu-email">${escapeHtml(user.email || '')}</div>
               </div>
               ${this._menuActions
                 .map(
                   (action, idx) =>
-                    `<button type="button" class="menu-item" data-action-idx="${idx}">${action.label}</button>`
+                    `<button type="button" class="menu-item" data-action-idx="${idx}">${escapeHtml(action.label)}</button>`
                 )
                 .join('')}
-              <a class="menu-item" href="${accountUrl.toString()}" target="_blank" rel="noopener">Mi cuenta</a>
+              <a class="menu-item" href="${escapeHtml(accountUrl.toString())}" target="_blank" rel="noopener noreferrer">Mi cuenta</a>
               <button type="button" class="menu-item danger" id="gati-logout">Cerrar sesión</button>
             </div>`
               : ''

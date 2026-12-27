@@ -1,4 +1,4 @@
-import { escapeHtml, formatDateOnlyAR } from './shared/layout';
+import { escapeHtml, formatDateOnlyAR, sanitizeUrl } from './shared/layout';
 
 export type SpotifyAlertReason = 'expiring' | 'expired' | 'revoked';
 
@@ -16,7 +16,8 @@ export function renderSpotifyTokenAlert(params: SpotifyTokenAlertParams): {
   const expiryLabel = params.expiresAt
     ? formatDateOnlyAR(params.expiresAt)
     : 'desconocida';
-  const safeLoginLink = escapeHtml(params.loginLink);
+  const safeLoginLink = sanitizeUrl(params.loginLink);
+  const safeDaysLeft = escapeHtml(String(params.daysLeft ?? ''));
 
   let subject = 'Acción requerida: renová el token de Spotify';
   let headline = 'El token de Spotify necesita renovación';
@@ -35,8 +36,8 @@ export function renderSpotifyTokenAlert(params: SpotifyTokenAlertParams): {
       expiryLabel
     )}</strong>. Entrá al link para renovar ambos tokens.`;
   } else if (params.reason === 'expiring') {
-    subject = `Recordatorio: el token de Spotify vence en ${params.daysLeft} día(s)`;
-    headline = `El refresh token vence en ${params.daysLeft} día(s)`;
+    subject = `Recordatorio: el token de Spotify vence en ${safeDaysLeft} día(s)`;
+    headline = `El refresh token vence en ${safeDaysLeft} día(s)`;
     detail = `Fecha de vencimiento estimada: <strong>${escapeHtml(
       expiryLabel
     )}</strong>. Entrá al link antes del vencimiento para evitar interrupciones.`;

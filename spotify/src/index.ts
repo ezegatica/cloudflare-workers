@@ -58,11 +58,28 @@ const ALERT_COOLDOWN_MS = 20 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const OAUTH_STATE_TTL_SECONDS = 600;
 
+const SECURITY_HEADERS: Record<string, string> = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+};
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
+
+function isSameOriginPost(request: Request, env: Env): boolean {
+  const origin = request.headers.get("Origin");
+  if (!origin) return true;
+  const publicOrigin = (env.PUBLIC_ORIGIN || "https://walter.eze.net.ar").replace(/\/$/, "");
+  try {
+    return new URL(origin).origin === new URL(publicOrigin).origin || new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}
 
 function jsonResponse(
   payload: unknown,
@@ -70,6 +87,9 @@ function jsonResponse(
   extraHeaders?: Record<string, string>
 ): Response {
   const response = Response.json(payload, { status });
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    response.headers.set(key, value);
+  }
   for (const [key, value] of Object.entries(CORS_HEADERS)) {
     response.headers.set(key, value);
   }
@@ -98,6 +118,7 @@ function htmlResponse(
   const headers: Record<string, string> = {
     "Content-Type": "text/html; charset=utf-8",
     "Cache-Control": "no-store",
+    ...SECURITY_HEADERS,
   };
   if (extraHeaders) {
     for (const [key, value] of Object.entries(extraHeaders)) {
@@ -119,7 +140,12 @@ function parseCookie(request: Request, name: string): string | null {
     if (idx === -1) continue;
     const key = pair.slice(0, idx).trim();
     if (key === name) {
-      return decodeURIComponent(pair.slice(idx + 1).trim());
+      const raw = pair.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
     }
   }
   return null;
@@ -690,6 +716,20 @@ async function handleStartSpotifyOAuth(
   request: Request,
   env: Env
 ): Promise<Response> {
+  if (!isSameOriginPost(request, env)) {
+    return jsonResponse({ error: "Forbidden origin" }, 403);
+  }
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) {
+    return htmlResponse(
+      renderStatusPage({
+        title: "Configuración faltante",
+        heading: "Credenciales de Spotify no configuradas",
+        message: "SPOTIFY_CLIENT_ID o SPOTIFY_CLIENT_SECRET no están definidos.",
+        accent: "#ef4444",
+      }),
+      503
+    );
+  }
   const publicOrigin = env.PUBLIC_ORIGIN || "https://walter.eze.net.ar";
   const session = await getAdminSession(request, env);
   if (!session) {
@@ -726,6 +766,9 @@ async function handleStartSpotifyOAuth(
 }
 
 async function handleClearCache(request: Request, env: Env): Promise<Response> {
+  if (!isSameOriginPost(request, env)) {
+    return jsonResponse({ error: "Forbidden origin" }, 403);
+  }
   const publicOrigin = env.PUBLIC_ORIGIN || "https://walter.eze.net.ar";
   const session = await getAdminSession(request, env);
   if (!session) {
@@ -743,6 +786,9 @@ async function handleClearCache(request: Request, env: Env): Promise<Response> {
 }
 
 async function handleLogout(request: Request, env: Env): Promise<Response> {
+  if (!isSameOriginPost(request, env)) {
+    return jsonResponse({ error: "Forbidden origin" }, 403);
+  }
   const sid = parseCookie(request, ADMIN_SESSION_COOKIE);
   if (sid) {
     await env.SPOTIFY_KV.delete(`${ADMIN_SESSION_PREFIX}${sid}`);
@@ -1161,6 +1207,18 @@ async function handleSpotifyCallback(url: URL, env: Env): Promise<Response> {
         linksHtml: `<a href="/auth/login">Ir a /auth/login</a>`,
       }),
       403
+    );
+  }
+
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) {
+    return htmlResponse(
+      renderStatusPage({
+        title: "Configuración faltante",
+        heading: "Credenciales de Spotify no configuradas",
+        message: "SPOTIFY_CLIENT_ID o SPOTIFY_CLIENT_SECRET no están definidos.",
+        accent: "#ef4444",
+      }),
+      503
     );
   }
 

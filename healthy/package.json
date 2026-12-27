@@ -12,8 +12,5 @@
     "@cloudflare/workers-types": "^4.20260702.1",
     "typescript": "^5.5.2",
     "wrangler": "^4.173.1"
-  },
-  "dependencies": {
-    "resend": "^4.0.1"
   }
 }

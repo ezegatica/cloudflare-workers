@@ -1,4 +1,4 @@
-import { escapeHtml, formatDateAR } from './shared/layout';
+import { escapeHtml, formatDateAR, sanitizeUrl } from './shared/layout';
 
 export interface HealthyApiResponse {
   message: string;
@@ -111,12 +111,14 @@ export function renderHealthyQmpAlert(params: HealthyQmpAlertParams): {
   const safeProjectId = escapeHtml(params.neonProjectId);
   const checkedAt = formatDateAR(params.checkedAtIso ?? new Date());
 
+  const encodedProjectId = encodeURIComponent(params.neonProjectId);
+
   const links = params.failed
     .flatMap((f) => [
-      `<a href="https://console.neon.tech/app/projects/${safeProjectId}/branches/${escapeHtml(
-        f.target.neonBranchId
+      `<a href="https://console.neon.tech/app/projects/${escapeHtml(encodedProjectId)}/branches/${escapeHtml(
+        encodeURIComponent(f.target.neonBranchId)
       )}">Neon (${escapeHtml(f.target.neonBranchName)})</a>`,
-      `<a href="${escapeHtml(f.target.appUrl)}">QMP ${escapeHtml(
+      `<a href="${sanitizeUrl(f.target.appUrl)}">QMP ${escapeHtml(
         f.target.environment
       )}</a>`,
     ])
@@ -145,7 +147,7 @@ export function renderHealthyQmpAlert(params: HealthyQmpAlertParams): {
       <a style="color:#60a5fa;" href="https://dash.cloudflare.com/c0d489e9d849b2347d806c2556279c9c/ezegatica.com">Link a Cloudflare</a> |
       ${links} |
       <a style="color:#60a5fa;" href="https://vercel.com/gati/qmp/logs">Logs de Vercel</a> |
-      <a style="color:#60a5fa;" href="https://console.neon.tech/app/projects/${safeProjectId}/monitoring">Monitoreo Neon</a> |
+      <a style="color:#60a5fa;" href="https://console.neon.tech/app/projects/${escapeHtml(encodedProjectId)}/monitoring">Monitoreo Neon</a> |
       <a style="color:#60a5fa;" href="https://neonstatus.com">Status de Neon</a>
     </p>
   </div>

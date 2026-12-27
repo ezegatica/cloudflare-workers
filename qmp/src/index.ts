@@ -20,15 +20,35 @@ interface WorkerEnv extends Omit<Env, 'AUTH'> {
 
 type QmpTarget = 'prod' | 'preview';
 
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json; charset=utf-8' },
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      ...SECURITY_HEADERS,
+    },
   });
 }
 
 function resolveQmpBaseUrl(env: WorkerEnv, target: string | null | undefined): string {
   const raw = target === 'preview' ? env.QMP_PREVIEW_API_URL : env.QMP_API_URL;
+  if (!raw || typeof raw !== 'string') {
+    throw new Error('QMP API URL is not configured');
+  }
+  const parsed = new URL(raw);
+  const isLocalHttp =
+    parsed.protocol === 'http:' &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+  if (parsed.protocol !== 'https:' && !isLocalHttp) {
+    throw new Error('QMP API URL must use HTTPS');
+  }
   return raw.replace(/\/+$/, '');
 }
 
@@ -127,9 +147,14 @@ export default {
       }
 
       const userId = typeof payload.userId === 'string' ? payload.userId.trim() : '';
-      if (!userId) {
-        return json({ error: 'userId is required' }, 400);
+      if (!userId || userId.length > 128) {
+        return json({ error: 'userId is required (max 128 chars)' }, 400);
       }
+
+      const title =
+        typeof payload.title === 'string' ? payload.title.trim().slice(0, 120) || undefined : undefined;
+      const body =
+        typeof payload.body === 'string' ? payload.body.trim().slice(0, 500) || undefined : undefined;
 
       const target = payload.target === 'preview' ? 'preview' : 'prod';
       const baseUrl = resolveQmpBaseUrl(env, target);
@@ -142,8 +167,8 @@ export default {
         },
         body: JSON.stringify({
           userId,
-          title: typeof payload.title === 'string' ? payload.title.trim() || undefined : undefined,
-          body: typeof payload.body === 'string' ? payload.body.trim() || undefined : undefined,
+          title,
+          body,
         }),
       });
       const text = await upstream.text();

@@ -1045,4 +1045,83 @@ describe('auth-2 SSO Worker', () => {
 		expect(data.monthly.length).toBe(12);
 		expect(Array.isArray(data.byApp)).toBe(true);
 	});
+
+	it('hardens security headers, origin checks, app URL schemes, and MFA brute-force lockout', async () => {
+		const { isAllowedOrigin, isSafeHttpUrl } = await import('../src/http');
+		const { timingSafeEqual } = await import('../src/crypto');
+
+		// Origin bypass checks
+		expect(isAllowedOrigin('https://evilezegatica.com')).toBe(false);
+		expect(isAllowedOrigin('https://evileze.net.ar')).toBe(false);
+		expect(isAllowedOrigin('https://evil.com-gati.vercel.app')).toBe(false);
+		expect(isAllowedOrigin('https://user:pass@sso.eze.net.ar')).toBe(false);
+		expect(isAllowedOrigin('https://app.ezegatica.com')).toBe(true);
+		expect(isAllowedOrigin('https://dashboard-preview-gati.vercel.app')).toBe(true);
+		expect(isAllowedOrigin('http://localhost:3000')).toBe(true);
+
+		// URL scheme checks
+		expect(isSafeHttpUrl('javascript:alert(1)')).toBe(false);
+		expect(isSafeHttpUrl('data:text/html,<script>alert(1)</script>')).toBe(false);
+		expect(isSafeHttpUrl('https://user:pass@example.com')).toBe(false);
+		expect(isSafeHttpUrl('https://app.ezegatica.com/callback')).toBe(true);
+
+		// Timing-safe compare
+		expect(timingSafeEqual('abcdef', 'abcdef')).toBe(true);
+		expect(timingSafeEqual('abcdef', 'abcdeg')).toBe(false);
+		expect(timingSafeEqual('abc', 'abcd')).toBe(false);
+
+		// Security headers on API responses
+		const rootRes = await SELF.fetch('https://sso.eze.net.ar/');
+		expect(rootRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+		expect(rootRes.headers.get('X-Frame-Options')).toBe('DENY');
+		expect(rootRes.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
+
+		// Reject javascript: redirectUrl on POST /api/apps
+		const loginRes = await SELF.fetch('https://sso.eze.net.ar/api/auth/login', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ email: 'root-admin@example.com', password: 'UserPass1234' }),
+		});
+		expect(loginRes.status).toBe(200);
+		const ssoCookie = (loginRes.headers.get('Set-Cookie') || '').split(';')[0];
+
+		const badAppRes = await SELF.fetch('https://sso.eze.net.ar/api/apps', {
+			method: 'POST',
+			headers: { Cookie: ssoCookie, 'Content-Type': 'application/json' },
+			body: JSON.stringify({
+				id: 'xss-app',
+				title: 'XSS App',
+				redirectUrl: 'javascript:alert(1)',
+			}),
+		});
+		expect(badAppRes.status).toBe(400);
+
+		// MFA lockout after 5 invalid attempts
+		const testMfaToken = 'lockout-test-token-12345';
+		const adminRow = await env.USERS_DB.prepare(
+			"SELECT id FROM users WHERE email = 'admin@example.com'"
+		).first<{ id: string }>();
+		if (adminRow) {
+			await env.USERS_KV.put(
+				`mfa_challenge:${testMfaToken}`,
+				JSON.stringify({ userId: adminRow.id }),
+				{ expirationTtl: 300 }
+			);
+			for (let i = 0; i < 4; i++) {
+				const attempt = await SELF.fetch('https://sso.eze.net.ar/api/auth/2fa/verify', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ mfaToken: testMfaToken, code: '000000' }),
+				});
+				expect(attempt.status).toBe(401);
+			}
+			const finalAttempt = await SELF.fetch('https://sso.eze.net.ar/api/auth/2fa/verify', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ mfaToken: testMfaToken, code: '000000' }),
+			});
+			expect(finalAttempt.status).toBe(429);
+			expect(await env.USERS_KV.get(`mfa_challenge:${testMfaToken}`)).toBeNull();
+		}
+	});
 });

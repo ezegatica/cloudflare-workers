@@ -210,10 +210,22 @@ export default {
 			const auth = await requireAuth(request, env);
 			if ('response' in auth) return auth.response;
 
-			const body = (await request.json().catch(() => null)) as {
-				items?: unknown;
-				tombstones?: unknown;
-			} | null;
+			const MAX_SYNC_BYTES = 5 * 1024 * 1024;
+			const contentLength = Number.parseInt(request.headers.get('Content-Length') || '', 10);
+			if (Number.isFinite(contentLength) && contentLength > MAX_SYNC_BYTES) {
+				return errorResponse('Payload too large (max 5 MB)', 413, request);
+			}
+			const rawBytes = await request.arrayBuffer();
+			if (rawBytes.byteLength > MAX_SYNC_BYTES) {
+				return errorResponse('Payload too large (max 5 MB)', 413, request);
+			}
+
+			let body: { items?: unknown; tombstones?: unknown } | null = null;
+			try {
+				body = JSON.parse(new TextDecoder().decode(rawBytes));
+			} catch {
+				return errorResponse('Invalid JSON body', 400, request);
+			}
 
 			if (!body || typeof body !== 'object') {
 				return errorResponse('Invalid JSON body', 400, request);
